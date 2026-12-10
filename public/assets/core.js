@@ -405,6 +405,12 @@ function boot() {
         document.addEventListener('change', onChange);
         document.addEventListener('keydown', onKeyDown);
         window.addEventListener('hashchange', render);
+        window.addEventListener('scroll', function () {
+            var bar = document.getElementById('sp');
+            if (!bar) return;
+            var max = document.documentElement.scrollHeight - window.innerHeight;
+            bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, window.scrollY / max) : 0) + ')';
+        }, { passive: true });
         render();
     }).catch(function (error) {
         document.getElementById('view').innerHTML = callout('تعذر تحميل بيانات المنصة', esc(String(error)), 'bad');
