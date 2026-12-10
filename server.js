@@ -832,7 +832,9 @@ function serveStatic(req, res, url) {
             return;
         }
         const type = TYPES[path.extname(resolved).toLowerCase()] || 'application/octet-stream';
-        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': path.extname(resolved) === '.html' ? 'no-cache' : 'public, max-age=3600' });
+        const ext = path.extname(resolved).toLowerCase();
+        const longLived = ['.webp', '.png', '.jpg', '.jpeg', '.svg', '.woff2', '.woff', '.ttf', '.ico'].indexOf(ext) >= 0;
+        res.writeHead(200, { 'Content-Type': type, 'Cache-Control': longLived ? 'public, max-age=604800' : 'no-cache, must-revalidate' });
         res.end(data);
     });
 }
