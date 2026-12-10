@@ -523,6 +523,16 @@ async function handleApi(req, res, url) {
         return send(res, 200, { ok: true });
     }
 
+    if (route.indexOf('/admin/submission/') === 0 && method === 'DELETE') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const target = route.slice('/admin/submission/'.length);
+        const before = st.submissions.length;
+        st.submissions = st.submissions.filter(function (s) { return s.id !== target; });
+        if (st.submissions.length === before) return send(res, 404, { error: 'التسليم غير موجود' });
+        db.save();
+        return send(res, 200, { ok: true });
+    }
+
     if (route === '/admin/submissions' && method === 'GET') {
         if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
         const mine = {};
