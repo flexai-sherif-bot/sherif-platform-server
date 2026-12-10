@@ -87,3 +87,5 @@ node server.js        # http://localhost:3000
 - `GET /api/health`
 
 كل المسارات المحمية تستخدم `Authorization: Bearer <token>`.
+
+<!-- auto-deploy check 2026-12-11T02:23 -->
