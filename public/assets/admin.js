@@ -307,6 +307,15 @@ function adminHomework() {
         '<div class="actions"><button type="button" class="btn" data-act="admin-hw-add">أنشئ الواجب</button>' +
         '<button type="button" class="btn btn-2" data-act="admin-hw-refresh">حدّث القائمة</button></div>');
 
+    var subs = ADMIN.submissions || [];
+    out += group('تسليمات الطلاب', num(subs.length) + ' تسليم',
+        subs.length ? '<div class="table"><div class="table-row"><span>الطالب</span><span>الواجب</span><span>الدرجة</span><span>التاريخ</span></div>' +
+            subs.map(function (s) {
+                return '<div class="table-row"><span>' + esc(s.name) + (s.cls ? '، ' + esc(s.cls) : '') + '</span><span>' + esc(s.assignment) + '</span>' +
+                    '<span>' + num(s.correct) + ' من ' + num(s.total) + ' (' + num(s.percent) + '٪)</span><span>' + esc(fmtDay(s.at)) + '</span></div>';
+            }).join('') + '</div>'
+            : '<p class="caption">مفيش تسليمات لسه. لما الطالب يحل واجب من اللينك، درجته تظهر هنا.</p>');
+
     out += group('واجباتي', num(hw.length) + ' واجب',
         hw.length ? '<div class="table"><div class="table-row"><span>الواجب</span><span>الصف</span><span>الموعد</span><span>الكود</span><span>إجراء</span></div>' +
             hw.map(function (item) {
@@ -648,7 +657,10 @@ document.addEventListener('click', function (event) {
         return;
     }
     if (act === 'admin-hw-refresh' || (act === 'admin-tab' && value === 'homework')) {
-        adminApi('/assignments').then(function (data) { ADMIN.homework = data.assignments || []; render(); }).catch(adminFail);
+        adminApi('/assignments').then(function (data) {
+            ADMIN.homework = data.assignments || [];
+            return adminApi('/admin/submissions').then(function (rows) { ADMIN.submissions = rows.submissions || []; }).catch(function () { ADMIN.submissions = []; });
+        }).then(function () { render(); }).catch(adminFail);
         return;
     }
     if (act === 'admin-hw-add') {

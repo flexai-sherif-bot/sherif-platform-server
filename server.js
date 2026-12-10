@@ -523,6 +523,20 @@ async function handleApi(req, res, url) {
         return send(res, 200, { ok: true });
     }
 
+    if (route === '/admin/submissions' && method === 'GET') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const mine = {};
+        st.assignments.forEach(function (a) { if (a.ownerId === me.id) mine[a.id] = a; });
+        const rows = st.submissions.filter(function (s) { return mine[s.assignmentId]; }).map(function (s) {
+            return {
+                id: s.id, assignmentId: s.assignmentId, assignment: mine[s.assignmentId].title,
+                name: s.name, cls: s.cls, correct: s.correct, total: s.total,
+                percent: s.total ? Math.round((s.correct / s.total) * 100) : 0, at: s.at
+            };
+        }).sort(function (a, b) { return b.at - a.at; });
+        return send(res, 200, { submissions: rows });
+    }
+
     if (route === '/submissions' && method === 'POST') {
         const body = await readBody(req);
         const submission = {
