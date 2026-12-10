@@ -89,3 +89,5 @@ node server.js        # http://localhost:3000
 كل المسارات المحمية تستخدم `Authorization: Bearer <token>`.
 
 <!-- auto-deploy check 2026-12-11T02:23 -->
+
+<!-- auto-deploy check 2 2026-12-11T02:26 -->
