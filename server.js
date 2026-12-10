@@ -869,6 +869,10 @@ async function handleApi(req, res, url) {
         st.attempts = st.attempts.filter(function (a) { return a.userId !== account.id; });
         Object.keys(st.mistakes).forEach(function (key) { if (st.mistakes[key].userId === account.id) delete st.mistakes[key]; });
         st.submissions = st.submissions.filter(function (s) { return s.userId !== account.id; });
+        st.orders = st.orders.filter(function (o) { return o.userId !== account.id; });
+        st.subs = st.subs.filter(function (s) { return s.userId !== account.id; });
+        st.payments = st.payments.filter(function (x) { return x.userId !== account.id; });
+        st.assignments = st.assignments.filter(function (a) { return a.ownerId !== account.id; });
         Object.keys(st.sessions).forEach(function (key) { if (st.sessions[key].userId === account.id) delete st.sessions[key]; });
         db.save();
         return send(res, 200, adminOverview(st));
@@ -1032,6 +1036,16 @@ async function handleApi(req, res, url) {
         if (account) account.credits = (account.credits || 0) + order.credits;
         db.save();
         return send(res, 200, { order: order, credits: account ? account.credits : 0 });
+    }
+
+    if (route.indexOf('/admin/order/') === 0 && method === 'DELETE') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const target = route.slice('/admin/order/'.length);
+        const before = st.orders.length;
+        st.orders = st.orders.filter(function (o) { return o.id !== target; });
+        if (st.orders.length === before) return send(res, 404, { error: 'الطلب غير موجود' });
+        db.save();
+        return send(res, 200, { ok: true });
     }
 
     if (route === '/wallet/credit' && method === 'POST') {
