@@ -263,6 +263,30 @@ function adminSuggestions() {
         : '<p class="caption">لا توجد اقتراحات بعد. الطلاب يقدرون يرسلون اقتراحاتهم من صفحة «الاقتراحات».</p>');
 }
 
+/* ---------- باقات الشحن والاشتراك ---------- */
+
+function adminPackages() {
+    var packs = ADMIN.packages || [];
+    var out = group('باقة جديدة', 'أضف باقة يشتريها الطلاب',
+        '<p class="caption">اكتب اسم الباقة وعدد الحصص/الرصيد والسعر والمدة. الباقة تظهر فورًا في صفحة «المحفظة» لكل الطلاب، وطلب الشحن يوصلك في نفس التبويب لتأكيده.</p>' +
+        '<label class="field"><span>اسم الباقة</span><input id="adm-pk-title" type="text" placeholder="مثال: باقة الشهر"></label>' +
+        '<label class="field"><span>الرصيد / عدد الحصص</span><input id="adm-pk-credits" type="number" min="1" placeholder="60"></label>' +
+        '<label class="field"><span>السعر</span><input id="adm-pk-price" type="text" placeholder="٦٠ ر.س"></label>' +
+        '<label class="field"><span>المدة بالأيام</span><input id="adm-pk-days" type="number" min="1" placeholder="30"></label>' +
+        '<label class="field"><span>المزايا (كل ميزة في سطر)</span><textarea id="adm-pk-perks" rows="3" placeholder="تصحيح آلي كامل"></textarea></label>' +
+        '<div class="actions"><button type="button" class="btn" data-act="admin-pk-add">أضف الباقة</button>' +
+        '<button type="button" class="btn btn-2" data-act="admin-pk-refresh">حدّث القائمة</button></div>');
+
+    out += group('الباقات', num(packs.length) + ' باقة',
+        packs.length ? packs.map(function (p) {
+            return '<div class="post"><p>' + esc(p.title) + '، ' + esc(p.price || 'بدون سعر') + '</p>' +
+                '<p class="caption">' + num(p.credits) + ' رصيد، ' + num(p.days) + ' يوم' + (p.perks && p.perks.length ? '، ' + p.perks.map(esc).join(' · ') : '') + '</p>' +
+                '<div class="actions"><button type="button" class="btn btn-3 btn-sm" data-act="admin-pk-del" data-value="' + esc(p.id) + '">حذف</button></div></div>';
+        }).join('')
+        : '<p class="caption">لا توجد باقات. أضف واحدة من الأعلى.</p>');
+    return out;
+}
+
 /* ---------- واجبات الصف ---------- */
 
 function adminHomework() {
@@ -419,7 +443,7 @@ function viewAdmin() {
         return group('لوحة التحكم', 'جارٍ التحميل', '<p>يتم تحميل بيانات اللوحة…</p>');
     }
 
-    var tabs = [['sections', 'الأقسام والتبويبات'], ['lessons', 'الدروس'], ['questions', 'الأسئلة'], ['homework', 'الواجبات'], ['students', 'الطلاب'], ['center', 'السنتر'], ['suggestions', 'الاقتراحات']];
+    var tabs = [['sections', 'الأقسام والتبويبات'], ['lessons', 'الدروس'], ['questions', 'الأسئلة'], ['homework', 'الواجبات'], ['packages', 'الباقات'], ['students', 'الطلاب'], ['center', 'السنتر'], ['suggestions', 'الاقتراحات']];
     var out = group('لوحة التحكم', 'تحكم كامل من غير كود',
         '<p class="caption">من هنا تضيف تبويبات ودروسًا وأسئلة وحسابات طلاب، وتوافق على الاقتراحات. كل تعديل يظهر للطلاب فورًا.</p>' +
         '<div class="actions">' + tabs.map(function (tab) {
@@ -429,6 +453,7 @@ function viewAdmin() {
         (ADMIN.error ? callout('تعذر', esc(ADMIN.error), 'bad') : ''));
 
     if (ADMIN.tab === 'homework') out += adminHomework();
+    else if (ADMIN.tab === 'packages') out += adminPackages();
     else if (ADMIN.tab === 'center') out += adminCenter();
     else if (ADMIN.tab === 'lessons') out += adminLessons();
     else if (ADMIN.tab === 'questions') out += adminQuestions();
@@ -639,6 +664,27 @@ document.addEventListener('click', function (event) {
             ADMIN.notice = 'تم إنشاء الواجب. الكود واللينك في القائمة.';
             return adminApi('/assignments');
         }).then(function (data) { ADMIN.homework = data.assignments || []; ADMIN.error = ''; render(); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-pk-refresh' || (act === 'admin-tab' && value === 'packages')) {
+        adminApi('/admin/packages').then(function (data) { ADMIN.packages = data.packages || []; render(); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-pk-add') {
+        var pkTitle = val('adm-pk-title');
+        var pkCredits = Number(val('adm-pk-credits') || 0);
+        if (pkTitle.length < 2) { adminFail(new Error('اكتب اسم الباقة')); return; }
+        if (pkCredits <= 0) { adminFail(new Error('اكتب عدد الحصص')); return; }
+        var pkPerks = (document.getElementById('adm-pk-perks') || {}).value || '';
+        adminApi('/admin/package', { title: pkTitle, credits: pkCredits, price: val('adm-pk-price'), days: Number(val('adm-pk-days') || 30), perks: pkPerks }).then(function (data) {
+            ADMIN.packages = data.packages || []; ADMIN.notice = 'تم إضافة الباقة.'; ADMIN.error = ''; render();
+        }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-pk-del') {
+        adminApi('/admin/package/' + encodeURIComponent(value), { method: 'DELETE' }).then(function (data) {
+            ADMIN.packages = data.packages || []; ADMIN.notice = 'تم حذف الباقة.'; render();
+        }).catch(adminFail);
         return;
     }
     if (act === 'admin-hw-del') {

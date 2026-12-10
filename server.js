@@ -125,6 +125,7 @@ function ensureState(st) {
     if (!Array.isArray(st.groups)) st.groups = [];
     if (!Array.isArray(st.attendance)) st.attendance = [];
     if (!Array.isArray(st.payments)) st.payments = [];
+    if (!Array.isArray(st.packages) || !st.packages.length) st.packages = PACKAGES.map(function (p) { return Object.assign({}, p); });
     return st;
 }
 
@@ -134,6 +135,12 @@ function sectionOut(item, index) {
         order: index, visible: item.visible !== false, grades: Array.isArray(item.grades) ? item.grades : [],
         kind: item.kind || 'link'
     };
+}
+
+function publicPackages(st) {
+    return (st.packages || []).map(function (p) {
+        return { id: p.id, title: p.title, credits: Number(p.credits) || 0, price: p.price || '', days: Number(p.days) || 30, perks: Array.isArray(p.perks) ? p.perks : [] };
+    });
 }
 
 function publicNav(st) {
@@ -990,12 +997,12 @@ async function handleApi(req, res, url) {
     if (route === '/wallet' && method === 'GET') {
         const orders = st.orders.filter(function (o) { return o.userId === me.id; }).slice(-20);
         const subs = st.subs.filter(function (s) { return s.userId === me.id && s.until > now(); });
-        return send(res, 200, { balance: me.credits || 0, packages: PACKAGES, orders: orders, subs: subs });
+        return send(res, 200, { balance: me.credits || 0, packages: publicPackages(st), orders: orders, subs: subs });
     }
 
     if (route === '/wallet/topup' && method === 'POST') {
         const body = await readBody(req);
-        const pack = PACKAGES.find(function (p) { return p.id === body.packageId; });
+        const pack = publicPackages(st).find(function (p) { return p.id === body.packageId; });
         if (!pack) return send(res, 400, { error: 'الباقة غير موجودة' });
         const order = {
             id: 'o' + (st.seq++), userId: me.id, name: me.name, packageId: pack.id, title: pack.title,
@@ -1009,7 +1016,7 @@ async function handleApi(req, res, url) {
 
     if (route === '/wallet/purchase' && method === 'POST') {
         const body = await readBody(req);
-        const pack = PACKAGES.find(function (p) { return p.id === body.packageId; });
+        const pack = publicPackages(st).find(function (p) { return p.id === body.packageId; });
         if (!pack) return send(res, 400, { error: 'الباقة غير موجودة' });
         if ((me.credits || 0) < pack.credits) return send(res, 400, { error: 'الرصيد لا يكفي، اشحن الباقة أولًا' });
         me.credits -= pack.credits;
@@ -1036,6 +1043,41 @@ async function handleApi(req, res, url) {
         if (account) account.credits = (account.credits || 0) + order.credits;
         db.save();
         return send(res, 200, { order: order, credits: account ? account.credits : 0 });
+    }
+
+    if (route === '/admin/packages' && method === 'GET') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        return send(res, 200, { packages: publicPackages(st) });
+    }
+
+    if (route === '/admin/package' && method === 'POST') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const body = await readBody(req);
+        const title = normalize(body.title || '').slice(0, 80);
+        const credits = Number(body.credits) || 0;
+        if (title.length < 2) return send(res, 400, { error: 'اكتب اسم الباقة' });
+        if (credits <= 0) return send(res, 400, { error: 'عدد الحصص/الرصيد لازم يكون أكبر من صفر' });
+        const id = body.id && st.packages.some(function (p) { return p.id === body.id; }) ? body.id : 'pk' + (st.seq++);
+        const item = {
+            id: id, title: title, credits: credits,
+            price: normalize(body.price || '').slice(0, 30),
+            days: Number(body.days) || 30,
+            perks: String(body.perks || '').split('\n').map(function (s) { return normalize(s).slice(0, 120); }).filter(Boolean).slice(0, 6)
+        };
+        const index = st.packages.findIndex(function (p) { return p.id === id; });
+        if (index >= 0) st.packages[index] = item; else st.packages.push(item);
+        db.save();
+        return send(res, 200, { package: item, packages: publicPackages(st) });
+    }
+
+    if (route.indexOf('/admin/package/') === 0 && method === 'DELETE') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const target = route.slice('/admin/package/'.length);
+        const before = st.packages.length;
+        st.packages = st.packages.filter(function (p) { return p.id !== target; });
+        if (st.packages.length === before) return send(res, 404, { error: 'الباقة غير موجودة' });
+        db.save();
+        return send(res, 200, { packages: publicPackages(st) });
     }
 
     if (route.indexOf('/admin/order/') === 0 && method === 'DELETE') {
