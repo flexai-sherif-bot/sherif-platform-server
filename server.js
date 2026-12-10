@@ -48,7 +48,7 @@ function send(res, status, body, type) {
         'Cache-Control': 'no-store',
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS'
+        'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS'
     });
     res.end(payload);
 }
@@ -115,7 +115,7 @@ function ensureState(st) {
     if (!st.ui || typeof st.ui !== 'object') st.ui = {};
     if (!Array.isArray(st.ui.nav) || !st.ui.nav.length) {
         st.ui.nav = DEFAULT_NAV.map(function (item, index) {
-            return { id: 'n' + (index + 1), label: item[0], route: item[1], visible: true, kind: 'link' };
+            return { id: 'n' + (index + 1), label: item[0], route: item[1], visible: true, kind: 'link', icon: '', grades: [] };
         });
     }
     if (!st.pages || typeof st.pages !== 'object') st.pages = {};
@@ -125,9 +125,17 @@ function ensureState(st) {
     return st;
 }
 
+function sectionOut(item, index) {
+    return {
+        id: item.id, label: item.label, icon: item.icon || '', route: item.route,
+        order: index, visible: item.visible !== false, grades: Array.isArray(item.grades) ? item.grades : [],
+        kind: item.kind || 'link'
+    };
+}
+
 function publicNav(st) {
-    return st.ui.nav.filter(function (item) { return item.visible !== false; }).map(function (item) {
-        return { id: item.id, label: item.label, route: item.route };
+    return st.ui.nav.filter(function (item) { return item.visible !== false; }).map(function (item, index) {
+        return sectionOut(item, index);
     });
 }
 
@@ -152,9 +160,15 @@ function customLessons(st) {
         .filter(function (lesson) { return lesson.questions.length > 0; });
 }
 
+function nextSectionId(st) {
+    let id = '';
+    do { id = 'x' + (st.seq++); } while (st.ui.nav.some(function (n) { return n.id === id; }));
+    return id;
+}
+
 function adminOverview(st) {
     return {
-        nav: st.ui.nav,
+        nav: st.ui.nav.map(sectionOut),
         pages: Object.keys(st.pages).map(function (id) { return { id: id, title: st.pages[id].title }; }),
         lessons: st.lessons.map(function (lesson) {
             return {
@@ -264,6 +278,10 @@ async function handleApi(req, res, url) {
         Object.keys(st.sessions).forEach(function (key) { if (st.sessions[key].userId === account.id) delete st.sessions[key]; });
         db.save();
         return send(res, 200, { ok: true, username: account.username, name: account.name });
+    }
+
+    if (route === '/app-config') {
+        return send(res, 200, { manageRoute: '/manage', manageLabel: 'إدارة المنصة', teacherRoles: ['teacher'] });
     }
 
     if (route === '/ui') {
@@ -484,17 +502,96 @@ async function handleApi(req, res, url) {
 
     /* ---------- لوحة التحكم (للمعلم) ---------- */
 
-    if (route.indexOf('/admin/') === 0 && me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+    if ((route.indexOf('/admin/') === 0 || route.indexOf('/sections') === 0) && me.role !== 'teacher') {
+        return send(res, 403, { error: 'للمعلم فقط' });
+    }
 
     if (route === '/admin/overview' && method === 'GET') {
         return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/sections' && method === 'GET') {
+        return send(res, 200, { sections: st.ui.nav.map(sectionOut) });
+    }
+
+    if (route === '/sections' && method === 'POST') {
+        const body = await readBody(req);
+        const label = normalize(body.label || body.name).slice(0, 40);
+        if (label.length < 2) return send(res, 400, { error: 'اكتب اسم القسم' });
+        const id = nextSectionId(st);
+        let routeValue = normalize(body.route || '');
+        if (body.kind === 'page' || !routeValue) {
+            const pageId = 'p' + (st.seq++);
+            st.pages[pageId] = { title: normalize(body.pageTitle || label), body: String(body.pageBody || '').slice(0, 8000), at: now() };
+            routeValue = '/page/' + pageId;
+        }
+        const item = {
+            id: id, label: label, icon: String(body.icon || '').slice(0, 4), route: routeValue,
+            visible: body.visible === false ? false : true, kind: body.kind === 'page' || !body.route ? 'page' : 'link',
+            grades: Array.isArray(body.grades) ? body.grades.filter(function (g) { return !!GRADE_LABELS[g]; }) : []
+        };
+        const order = Number(body.order);
+        if (Number.isFinite(order) && order >= 0 && order < st.ui.nav.length) st.ui.nav.splice(order, 0, item);
+        else st.ui.nav.push(item);
+        db.save();
+        return send(res, 200, { ok: true, section: sectionOut(item, st.ui.nav.indexOf(item)), sections: st.ui.nav.map(sectionOut) });
+    }
+
+    if (route === '/sections/reorder' && method === 'POST') {
+        const body = await readBody(req);
+        const raw = Array.isArray(body.ids) ? body.ids : Array.isArray(body.order) ? body.order : [];
+        const ids = raw.filter(function (id, index) { return raw.indexOf(id) === index; });
+        const picked = ids.map(function (id) { return st.ui.nav.find(function (n) { return n.id === id; }); }).filter(Boolean);
+        const rest = st.ui.nav.filter(function (n) { return ids.indexOf(n.id) < 0; });
+        if (!picked.length) return send(res, 400, { error: 'قائمة الترتيب فاضية' });
+        st.ui.nav = picked.concat(rest);
+        db.save();
+        return send(res, 200, { ok: true, sections: st.ui.nav.map(sectionOut) });
+    }
+
+    if (route.indexOf('/sections/') === 0 && method === 'PATCH') {
+        const id = route.replace('/sections/', '');
+        const item = st.ui.nav.find(function (n) { return n.id === id; });
+        if (!item) return send(res, 404, { error: 'القسم غير موجود' });
+        const body = await readBody(req);
+        if (body.label || body.name) item.label = normalize(body.label || body.name).slice(0, 40);
+        if (body.icon !== undefined) item.icon = String(body.icon || '').slice(0, 4);
+        if (typeof body.visible === 'boolean') item.visible = body.visible;
+        if (Array.isArray(body.grades)) item.grades = body.grades.filter(function (g) { return !!GRADE_LABELS[g]; });
+        if (body.route) item.route = normalize(body.route);
+        if (body.pageBody !== undefined && item.route.indexOf('/page/') === 0) {
+            const pageId = item.route.replace('/page/', '');
+            if (!st.pages[pageId]) st.pages[pageId] = { title: item.label, body: '', at: now() };
+            st.pages[pageId].body = String(body.pageBody).slice(0, 8000);
+            if (body.pageTitle) st.pages[pageId].title = normalize(body.pageTitle).slice(0, 80);
+        }
+        if (body.order !== undefined) {
+            const index = st.ui.nav.indexOf(item);
+            const target = Math.max(0, Math.min(st.ui.nav.length - 1, Number(body.order) || 0));
+            if (index !== target) {
+                st.ui.nav.splice(index, 1);
+                st.ui.nav.splice(target, 0, item);
+            }
+        }
+        db.save();
+        return send(res, 200, { ok: true, section: sectionOut(item, st.ui.nav.indexOf(item)), sections: st.ui.nav.map(sectionOut) });
+    }
+
+    if (route.indexOf('/sections/') === 0 && method === 'DELETE') {
+        const id = route.replace('/sections/', '');
+        const item = st.ui.nav.find(function (n) { return n.id === id; });
+        if (!item) return send(res, 404, { error: 'القسم غير موجود' });
+        if (item.route.indexOf('/page/') === 0) delete st.pages[item.route.replace('/page/', '')];
+        st.ui.nav = st.ui.nav.filter(function (n) { return n.id !== id; });
+        db.save();
+        return send(res, 200, { ok: true, sections: st.ui.nav.map(sectionOut) });
     }
 
     if (route === '/admin/nav' && method === 'POST') {
         const body = await readBody(req);
         const label = normalize(body.label).slice(0, 40);
         if (label.length < 2) return send(res, 400, { error: 'اكتب اسم التبويب' });
-        const id = 'n' + (st.seq++);
+        const id = nextSectionId(st);
         let routeValue = normalize(body.route || '');
         if (body.kind === 'page' || !routeValue) {
             const pageId = 'p' + (st.seq++);

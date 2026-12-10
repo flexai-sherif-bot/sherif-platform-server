@@ -11,11 +11,11 @@ var BUILTIN_ROUTES = [
     ['/stats', 'الإحصائيات'], ['/community', 'المجتمع'], ['/suggest', 'الاقتراحات']
 ];
 
-function adminApi(path, body) {
+function adminApi(path, body, method) {
     var headers = { 'Content-Type': 'application/json' };
     if (CLOUD.token) headers.Authorization = 'Bearer ' + CLOUD.token;
     return fetch('/api' + path, {
-        method: body ? 'POST' : 'GET',
+        method: method || (body ? 'POST' : 'GET'),
         headers: headers,
         body: body ? JSON.stringify(body) : undefined
     }).then(function (response) {
@@ -29,6 +29,26 @@ function adminApi(path, body) {
 function val(id) {
     var el = document.getElementById(id);
     return el && el.value ? el.value.trim() : '';
+}
+
+function gradeCheckboxes(prefix, selected) {
+    var grades = (ADMIN.data && ADMIN.data.grades) || {};
+    var chosen = selected || [];
+    return '<div class="actions" style="flex-wrap:wrap">' + Object.keys(grades).map(function (code) {
+        var on = chosen.length === 0 || chosen.indexOf(code) >= 0;
+        return '<label class="caption" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-grade="' + esc(prefix + '|' + code) + '"' + (on ? ' checked' : '') + '> ' + esc(grades[code]) + '</label>';
+    }).join('') + '</div>';
+}
+
+function readGrades(prefix) {
+    var boxes = document.querySelectorAll('input[data-grade^="' + prefix + '|"]');
+    var picked = [];
+    var total = 0;
+    for (var i = 0; i < boxes.length; i += 1) {
+        total += 1;
+        if (boxes[i].checked) picked.push(boxes[i].getAttribute('data-grade').split('|')[1]);
+    }
+    return picked.length === total ? [] : picked;
 }
 
 function adminFail(error) { ADMIN.error = error.message; ADMIN.notice = ''; render(); }
@@ -47,6 +67,8 @@ function adminSections() {
     var out = group('أضف تبويبًا', 'تبويب جديد في شريط التنقل',
         '<p class="caption">التبويبات هي شريط التنقل اللي الطالب يشوفه فوق. تقدر تضيف تبويبًا لصفحة موجودة، أو صفحة جديدة تكتب محتواها بنفسك.</p>' +
         '<label class="field"><span>اسم التبويب</span><input id="adm-nav-label" type="text" placeholder="مثال: مواعيد الحصص"></label>' +
+        '<label class="field"><span>أيقونة (اختياري)</span><input id="adm-nav-icon" type="text" placeholder="مثال: 📅" maxlength="4"></label>' +
+        '<p class="caption">الصفوف اللي يظهر لها التبويب (سيب الكل محدد = يظهر لكل الصفوف):</p>' + gradeCheckboxes('new', []) +
         '<label class="field"><span>النوع</span><select id="adm-nav-kind"><option value="page">صفحة جديدة بمحتوى أكتبه</option><option value="link">رابط لصفحة موجودة في المنصة</option></select></label>' +
         '<label class="field"><span>لو اخترت «رابط»: الصفحة</span><select id="adm-nav-route">' +
             BUILTIN_ROUTES.map(function (r) { return '<option value="' + esc(r[0]) + '">' + esc(r[1]) + '</option>'; }).join('') +
@@ -60,11 +82,14 @@ function adminSections() {
         d.nav.map(function (item, index) {
             var id = esc(item.id);
             return '<div class="table-row"><span>' + num(index + 1) + '</span>' +
-                '<span><input id="adm-label-' + id + '" type="text" value="' + esc(item.label) + '"></span>' +
+                '<span><input id="adm-label-' + id + '" type="text" value="' + esc(item.label) + '">' +
+                '<input id="adm-icon-' + id + '" type="text" value="' + esc(item.icon || '') + '" maxlength="4" placeholder="أيقونة" style="width:70px;margin-top:4px"></span>' +
                 '<span>' + esc(item.route) + '</span>' +
-                '<span>' + (item.visible === false ? 'مخفي' : 'ظاهر') + '</span>' +
+                '<span>' + (item.visible === false ? 'مخفي' : 'ظاهر') + '<br><span class="caption">' +
+                ((item.grades && item.grades.length) ? num(item.grades.length) + ' صف' : 'كل الصفوف') + '</span></span>' +
                 '<span class="actions">' +
-                '<button type="button" class="btn btn-sm" data-act="admin-nav-save" data-value="' + id + '">حفظ الاسم</button>' +
+                '<button type="button" class="btn btn-sm" data-act="admin-nav-save" data-value="' + id + '">حفظ</button>' +
+                '<button type="button" class="btn btn-3 btn-sm" data-act="admin-nav-grades" data-value="' + id + '">الصفوف</button>' +
                 '<button type="button" class="btn btn-2 btn-sm" data-act="admin-nav-toggle" data-value="' + id + '">' + (item.visible === false ? 'إظهار' : 'إخفاء') + '</button>' +
                 '<button type="button" class="btn btn-3 btn-sm" data-act="admin-nav-up" data-value="' + id + '">↑</button>' +
                 '<button type="button" class="btn btn-3 btn-sm" data-act="admin-nav-down" data-value="' + id + '">↓</button>' +
@@ -72,6 +97,17 @@ function adminSections() {
                 '<button type="button" class="btn btn-3 btn-sm" data-act="admin-nav-del" data-value="' + id + '">حذف</button>' +
                 '</span></div>';
         }).join('') + '</div>');
+
+    if (ADMIN.gradesFor) {
+        var target = (d.nav || []).filter(function (n) { return n.id === ADMIN.gradesFor; })[0];
+        if (target) {
+            out += group('ظهور التبويب', esc(target.label),
+                '<p class="caption">اختار الصفوف اللي يظهر لها التبويب. سيب الكل محدد = يظهر لكل الصفوف والمراحل.</p>' +
+                gradeCheckboxes('row|' + target.id, target.grades || []) +
+                '<div class="actions"><button type="button" class="btn" data-act="admin-nav-grades-save" data-value="' + esc(target.id) + '">احفظ</button>' +
+                '<button type="button" class="btn btn-3" data-act="admin-nav-grades-close">إغلاق</button></div>');
+        }
+    }
 
     if (ADMIN.pageOpen) {
         out += group('تعديل صفحة', esc(ADMIN.pageOpen.title),
@@ -280,32 +316,52 @@ document.addEventListener('click', function (event) {
         var kind = (document.getElementById('adm-nav-kind') || {}).value || 'page';
         var label = val('adm-nav-label');
         if (label.length < 2) { adminFail(new Error('اكتب اسم التبويب')); return; }
-        adminApi('/admin/nav', {
-            label: label, kind: kind,
+        adminApi('/sections', {
+            label: label, kind: kind, icon: val('adm-nav-icon'),
             route: kind === 'link' ? ((document.getElementById('adm-nav-route') || {}).value || '') : '',
-            pageTitle: label, pageBody: val('adm-page-body')
-        }).then(function (data) { ADMIN.notice = 'تمت إضافة التبويب. حدّث الصفحة لو مظهرش في الشريط.'; applyRemoteNav(); adminDone(data, ADMIN.notice); }).catch(adminFail);
+            pageTitle: label, pageBody: val('adm-page-body'),
+            grades: readGrades('new')
+        }).then(function () {
+            ADMIN.data = null;
+            ADMIN.notice = 'تمت إضافة القسم ونشره فورًا.';
+            applyRemoteNav();
+            render();
+        }).catch(adminFail);
         return;
     }
     if (act === 'admin-nav-save') {
-        adminApi('/admin/nav/update', { id: value, label: val('adm-label-' + value) })
-            .then(function (data) { applyRemoteNav(); adminDone(data, 'تم حفظ الاسم.'); }).catch(adminFail);
+        adminApi('/sections/' + encodeURIComponent(value), { label: val('adm-label-' + value), icon: val('adm-icon-' + value) }, 'PATCH')
+            .then(function () { ADMIN.data = null; applyRemoteNav(); adminDone(null, 'تم الحفظ.'); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-nav-grades') { ADMIN.gradesFor = value; render(); return; }
+    if (act === 'admin-nav-grades-close') { ADMIN.gradesFor = ''; render(); return; }
+    if (act === 'admin-nav-grades-save') {
+        adminApi('/sections/' + encodeURIComponent(value), { grades: readGrades('row|' + value) }, 'PATCH')
+            .then(function () { ADMIN.data = null; ADMIN.gradesFor = ''; adminDone(null, 'تم تحديد الصفوف.'); }).catch(adminFail);
         return;
     }
     if (act === 'admin-nav-toggle') {
         var item = (ADMIN.data.nav || []).filter(function (n) { return n.id === value; })[0];
-        adminApi('/admin/nav/update', { id: value, visible: !(item && item.visible !== false) })
-            .then(function (data) { applyRemoteNav(); adminDone(data, 'تم التحديث.'); }).catch(adminFail);
+        adminApi('/sections/' + encodeURIComponent(value), { visible: !(item && item.visible !== false) }, 'PATCH')
+            .then(function () { ADMIN.data = null; applyRemoteNav(); adminDone(null, 'تم التحديث.'); }).catch(adminFail);
         return;
     }
     if (act === 'admin-nav-up' || act === 'admin-nav-down') {
-        adminApi('/admin/nav/move', { id: value, dir: act === 'admin-nav-up' ? 'up' : 'down' })
-            .then(function (data) { applyRemoteNav(); adminDone(data, 'تم الترتيب.'); }).catch(adminFail);
+        var navList = (ADMIN.data.nav || []).slice();
+        var index = -1;
+        navList.forEach(function (n, i) { if (n.id === value) index = i; });
+        var target = act === 'admin-nav-up' ? index - 1 : index + 1;
+        if (index < 0 || target < 0 || target >= navList.length) return;
+        var moved = navList.splice(index, 1)[0];
+        navList.splice(target, 0, moved);
+        adminApi('/sections/reorder', { ids: navList.map(function (n) { return n.id; }) })
+            .then(function () { ADMIN.data = null; applyRemoteNav(); adminDone(null, 'تم الترتيب.'); }).catch(adminFail);
         return;
     }
     if (act === 'admin-nav-del') {
-        adminApi('/admin/nav/delete', { id: value })
-            .then(function (data) { applyRemoteNav(); adminDone(data, 'تم حذف التبويب.'); }).catch(adminFail);
+        adminApi('/sections/' + encodeURIComponent(value), null, 'DELETE')
+            .then(function () { ADMIN.data = null; applyRemoteNav(); adminDone(null, 'تم حذف القسم.'); }).catch(adminFail);
         return;
     }
     if (act === 'admin-nav-page') {
@@ -394,11 +450,12 @@ function buildNav() {
     if (key === NAV_KEY) return;
     NAV_KEY = key;
     var html = NAV_ITEMS.map(function (item) {
-        return '<a href="#' + item.route + '" data-route="' + esc(item.route) + '">' + esc(item.label) + '</a>';
+        var text = (item.icon ? item.icon + ' ' : '') + item.label;
+        return '<a href="#' + item.route + '" data-route="' + esc(item.route) + '">' + esc(text) + '</a>';
     }).join('');
     html += '<a href="#/account" data-route="/account">حسابي</a><a href="#/wallet" data-route="/wallet">المحفظة</a><a href="#/suggest" data-route="/suggest">الاقتراحات</a>';
     if (CLOUD.user && CLOUD.user.role === 'teacher') {
-        html += '<a href="#/teacher" data-route="/teacher">لوحة المعلم</a><a href="#/admin" data-route="/admin">لوحة التحكم</a>';
+        html += '<a href="#/teacher" data-route="/teacher">لوحة المعلم</a><a href="#/manage" data-route="/manage">إدارة المنصة</a>';
     }
     nav.innerHTML = html;
     nav.setAttribute('data-cloud', 'on');
@@ -420,6 +477,7 @@ function applyRemoteNav() {
     }).catch(function () { NAV_ITEMS = null; });
 }
 
+ROUTES['/manage'] = viewAdmin;
 ROUTES['/admin'] = viewAdmin;
 ROUTES['/page'] = viewCustomPage;
 ROUTES['/suggest'] = viewSuggest;
