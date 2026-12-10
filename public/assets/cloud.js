@@ -114,6 +114,7 @@ function viewAccount() {
             facts([
                 { label: 'نوع الحساب', value: u.role === 'teacher' ? 'معلم' : 'طالب' },
                 { label: 'اسم المستخدم', value: u.username },
+                { label: 'الإيميل', value: u.email || 'غير مضاف' },
                 { label: 'الصف', value: u.cls || 'غير محدد' },
                 { label: 'الرصيد', value: num(u.credits || 0) + ' نقطة' },
                 { label: 'آخر مزامنة', value: CLOUD.lastSync ? fmtDate(CLOUD.lastSync) : 'لم تتم بعد' }
@@ -122,6 +123,9 @@ function viewAccount() {
             '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-pull">اسحب تقدمي من السيرفر</button>' +
             '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-push-local">ارفع نتائج هذا الجهاز</button>' +
             '<button type="button" class="btn btn-3 btn-sm" data-act="cloud-logout">تسجيل الخروج</button></div>' +
+            '<div class="actions" style="align-items:flex-end"><label class="field" style="flex:1"><span>إضافة أو تغيير الإيميل (لاستعادة كلمة السر)</span>' +
+            '<input id="acc-email" type="email" dir="ltr" value="' + esc(u.email || '') + '" placeholder="name@example.com"></label>' +
+            '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-set-email">حفظ الإيميل</button></div>' +
             (CLOUD.notice ? callout('ملاحظة', esc(CLOUD.notice)) : '') +
             '<p class="caption">تقدمك الآن محفوظ على السيرفر، ويظهر على أي جهاز تسجّل الدخول منه بنفس الحساب.</p>');
     }
@@ -130,6 +134,7 @@ function viewAccount() {
     var form = '<label class="field"><span>الاسم</span><input id="acc-name" type="text" placeholder="الاسم الكامل"></label>' +
         '<label class="field"><span>اسم المستخدم</span><input id="acc-user" type="text" placeholder="حروف إنجليزية أو أرقام" dir="ltr"></label>' +
         '<label class="field"><span>كلمة المرور</span><input id="acc-pass" type="password" placeholder="٦ أحرف على الأقل"></label>' +
+        '<label class="field"><span>الإيميل (اختياري، لاستعادة كلمة السر)</span><input id="acc-email" type="email" dir="ltr" placeholder="name@example.com"></label>' +
         '<label class="field"><span>الصف (للطلاب)</span><input id="acc-cls" type="text" placeholder="مثال: ثالث أ"></label>' +
         (isTeacher ? '<label class="field"><span>كود المعلم</span><input id="acc-teacher" type="text" placeholder="كود الأستاذ"></label>' : '');
 
@@ -138,8 +143,10 @@ function viewAccount() {
         '<label class="field"><span>اسم المستخدم</span><input id="acc-user" type="text" dir="ltr"></label>' +
         '<label class="field"><span>كلمة المرور</span><input id="acc-pass" type="password"></label>' +
         '<div class="actions"><button type="button" class="btn" data-act="cloud-login">دخول</button>' +
-        '<button type="button" class="btn btn-2" data-act="cloud-mode" data-value="register">حساب جديد</button></div>' +
-        (CLOUD.error ? callout('تعذر الدخول', esc(CLOUD.error), 'bad') : ''));
+        '<button type="button" class="btn btn-2" data-act="cloud-mode" data-value="register">حساب جديد</button>' +
+        '<button type="button" class="btn btn-3" data-act="cloud-mode" data-value="forgot">نسيت كلمة السر؟</button></div>' +
+        (CLOUD.error ? callout('تعذر الدخول', esc(CLOUD.error), 'bad') : '') +
+        (CLOUD.notice ? callout('ملاحظة', esc(CLOUD.notice)) : ''));
 
     var register = group('حساب جديد', CLOUD.mode === 'register' ? 'إنشاء حساب' : 'حساب جديد',
         '<p>الحساب يحفظ تقدمك على السيرفر، ويعرض نتيجتك للأستاذ في لوحة الصف.</p>' + form +
@@ -148,6 +155,15 @@ function viewAccount() {
         '<button type="button" class="btn btn-3" data-act="cloud-mode" data-value="teacher">حساب معلم</button></div>' +
         (CLOUD.error ? callout('تعذر إنشاء الحساب', esc(CLOUD.error), 'bad') : ''));
 
+    var forgot = group('استعادة كلمة السر', 'نسيت كلمة السر',
+        '<p>اكتب الإيميل المسجل في حسابك، ويوصلك عليه رابط تغيّر منه كلمة السر بنفسك. الرابط صالح ٣٠ دقيقة ولمرة واحدة.</p>' +
+        '<label class="field"><span>الإيميل</span><input id="acc-email" type="email" dir="ltr" placeholder="name@example.com"></label>' +
+        '<div class="actions"><button type="button" class="btn" data-act="cloud-forgot">أرسل رابط الاستعادة</button>' +
+        '<button type="button" class="btn btn-3" data-act="cloud-mode" data-value="login">رجوع لتسجيل الدخول</button></div>' +
+        (CLOUD.error ? callout('ملاحظة', esc(CLOUD.error), 'bad') : '') +
+        (CLOUD.notice ? callout('تم', esc(CLOUD.notice)) : ''));
+
+    if (CLOUD.mode === 'forgot') return forgot;
     return CLOUD.mode === 'register' || CLOUD.mode === 'teacher' ? register : login;
 }
 
@@ -193,6 +209,14 @@ function viewTeacher() {
         (CLOUD.orders ? rows(CLOUD.orders.map(function (o) {
             return { name: o.name + '، ' + o.title, detail: o.reference + '، ' + fmtDay(o.at) + '، ' + o.status, value: o.price };
         })) : ''));
+
+    out += group('استعادة كلمة السر', 'طلبات الاستعادة', (t.resets && t.resets.length)
+        ? '<p class="caption">الطلاب اللي طلبوا تغيير كلمة السر. لو الإيميل متظبط، وصلك الرابط تلقائيًا. لو لأ، ابعت الرابط أو الكود للطالب بنفسك.</p>' +
+            rows(t.resets.map(function (r) {
+                return { name: r.name + '، ' + r.email, detail: fmtDay(r.at) + '، ' + (r.sent ? 'أُرسل بالإيميل' : 'لم يُرسل: ' + (r.reason || 'الإيميل غير متظبط')), value: r.link || '—' };
+            }))
+        : '<p class="caption">لا توجد طلبات استعادة حالية.</p>' +
+            '<p class="caption">حالة الإرسال: ' + (t.mail && t.mail.configured ? 'متصل عبر ' + esc(t.mail.provider) : 'غير متصل بعد (يحتاج مفتاح خدمة بريد)') + '</p>');
     return out;
 }
 
@@ -269,7 +293,7 @@ document.addEventListener('click', function (event) {
     var value = target.getAttribute('data-value');
     if (!act || act.indexOf('cloud-') !== 0) return;
 
-    if (act === 'cloud-mode') { CLOUD.mode = value === 'register' ? 'register' : value === 'teacher' ? 'teacher' : 'login'; CLOUD.error = ''; render(); return; }
+    if (act === 'cloud-mode') { CLOUD.mode = value === 'register' ? 'register' : value === 'teacher' ? 'teacher' : value === 'forgot' ? 'forgot' : 'login'; CLOUD.error = ''; CLOUD.notice = ''; CLOUD.resetDone = false; render(); return; }
 
     if (act === 'cloud-login' || act === 'cloud-register') {
         var username = (document.getElementById('acc-user') || {}).value || '';
@@ -280,6 +304,7 @@ document.addEventListener('click', function (event) {
             path = '/auth/register';
             body.name = ((document.getElementById('acc-name') || {}).value || '').trim();
             body.cls = ((document.getElementById('acc-cls') || {}).value || '').trim();
+            body.email = ((document.getElementById('acc-email') || {}).value || '').trim();
             body.role = CLOUD.mode === 'teacher' ? 'teacher' : 'student';
             body.teacherCode = ((document.getElementById('acc-teacher') || {}).value || '').trim();
         }
@@ -293,6 +318,37 @@ document.addEventListener('click', function (event) {
         return;
     }
 
+    if (act === 'cloud-forgot') {
+        var mailTo = ((document.getElementById('acc-email') || {}).value || '').trim();
+        CLOUD.error = ''; CLOUD.notice = '';
+        if (!mailTo) { CLOUD.error = 'اكتب الإيميل أولًا'; render(); return; }
+        target.textContent = 'جارٍ الإرسال…';
+        cloudApi('/auth/forgot', { method: 'POST', body: { email: mailTo } }).then(function () {
+            CLOUD.notice = 'لو الإيميل مسجل عندنا، وصلك رابط تغيير كلمة السر. راجع الوارد والسبام.';
+            render();
+        }).catch(function (error) { CLOUD.error = error.message; render(); });
+        return;
+    }
+    if (act === 'cloud-reset') {
+        var pass1 = (document.getElementById('acc-pass') || {}).value || '';
+        var pass2 = (document.getElementById('acc-pass2') || {}).value || '';
+        CLOUD.error = '';
+        if (pass1.length < 6) { CLOUD.error = 'كلمة السر أقل من ٦ أحرف'; render(); return; }
+        if (pass1 !== pass2) { CLOUD.error = 'كلمتا السر غير متطابقتين'; render(); return; }
+        target.textContent = 'جارٍ الحفظ…';
+        cloudApi('/auth/reset', { method: 'POST', body: { token: value, password: pass1 } }).then(function (data) {
+            CLOUD.resetDone = true; CLOUD.notice = 'تم تغيير كلمة السر للحساب ' + data.username + '.';
+            render();
+        }).catch(function (error) { CLOUD.error = error.message; render(); });
+        return;
+    }
+    if (act === 'cloud-set-email') {
+        var savedMail = ((document.getElementById('acc-email') || {}).value || '').trim();
+        cloudApi('/me/email', { method: 'POST', body: { email: savedMail } }).then(function (data) {
+            CLOUD.user = data.user; CLOUD.notice = 'تم حفظ الإيميل: ' + data.user.email; render();
+        }).catch(function (error) { CLOUD.notice = 'تعذر الحفظ: ' + error.message; render(); });
+        return;
+    }
     if (act === 'cloud-logout') { cloudSetUser('', null); CLOUD.teacher = null; CLOUD.wallet = null; CLOUD.postsLoaded = false; CLOUD.notice = ''; render(); return; }
     if (act === 'cloud-pull') { cloudPull().then(function () { CLOUD.notice = 'تم سحب تقدمك من السيرفر.'; render(); }); return; }
     if (act === 'cloud-push-local') {
@@ -340,7 +396,29 @@ document.addEventListener('click', function (event) {
     }
 });
 
+/* ---------- استعادة كلمة السر ---------- */
+
+function viewReset() {
+    var token = (S.params && S.params.token) || (S.query && S.query.token) || '';
+    if (!token) {
+        return group('استعادة كلمة السر', 'الرابط غير صالح',
+            '<p>الرابط ناقص أو غير صحيح. اطلب رابطًا جديدًا من صفحة الحساب.</p><a class="btn" href="#/account">اطلب رابطًا جديدًا</a>');
+    }
+    if (CLOUD.resetDone) {
+        return group('استعادة كلمة السر', 'تم تغيير كلمة السر',
+            '<p>كلمة السر اتغيرت بنجاح. سجّل الدخول بالكلمة الجديدة.</p><a class="btn" href="#/account">تسجيل الدخول</a>');
+    }
+    return group('استعادة كلمة السر', 'اختر كلمة سر جديدة',
+        '<p>اكتب كلمة السر الجديدة مرتين (٦ أحرف على الأقل).</p>' +
+        '<label class="field"><span>كلمة السر الجديدة</span><input id="acc-pass" type="password"></label>' +
+        '<label class="field"><span>تأكيد كلمة السر</span><input id="acc-pass2" type="password"></label>' +
+        '<div class="actions"><button type="button" class="btn" data-act="cloud-reset" data-value="' + esc(token) + '">احفظ كلمة السر</button>' +
+        '<a class="btn btn-3" href="#/account">إلغاء</a></div>' +
+        (CLOUD.error ? callout('تعذر الحفظ', esc(CLOUD.error), 'bad') : ''));
+}
+
 /* تسجيل المسارات */
+ROUTES['/reset'] = viewReset;
 ROUTES['/account'] = viewAccount;
 ROUTES['/wallet'] = viewWallet;
 ROUTES['/teacher'] = viewTeacher;

@@ -10,7 +10,7 @@ let cache = null;
 function emptyState() {
     return {
         users: {}, sessions: {}, attempts: [], mistakes: {}, posts: [], assignments: [],
-        submissions: [], orders: [], subs: [], classes: {}, seq: 1
+        submissions: [], orders: [], subs: [], classes: {}, resets: [], seq: 1
     };
 }
 

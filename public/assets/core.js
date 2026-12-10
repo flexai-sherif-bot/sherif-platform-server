@@ -329,12 +329,23 @@ function currentRoute() {
 }
 
 function parseRoute(raw) {
+    var query = {};
+    var qIndex = raw.indexOf('?');
+    if (qIndex >= 0) {
+        raw.slice(qIndex + 1).split('&').forEach(function (pair) {
+            if (!pair) return;
+            var bits = pair.split('=');
+            query[decodeURIComponent(bits[0])] = decodeURIComponent((bits[1] || '').replace(/\+/g, ' '));
+        });
+        raw = raw.slice(0, qIndex);
+    }
     var parts = raw.split('/').filter(function (p) { return p.length; });
-    if (!parts.length) return { route: '/', params: {} };
+    if (!parts.length) return { route: '/', params: { query: query } };
     if (parts[0] === 'lecture' && parts[1]) return { route: '/lecture', params: { slug: parts[1] } };
     if (parts[0] === 'join' && parts[1]) return { route: '/join', params: { code: parts[1] } };
-    if (parts[0] === 'parent') return { route: '/parent', params: { code: parts[1] || '' } };
-    return { route: '/' + parts[0], params: {} };
+    if (parts[0] === 'parent') return { route: '/parent', params: { code: parts[1] || '', query: query } };
+    if (parts[0] === 'reset') return { route: '/reset', params: { token: query.token || '', query: query } };
+    return { route: '/' + parts[0], params: { query: query } };
 }
 
 var ROUTES = {
@@ -361,6 +372,7 @@ function render() {
     var parsed = parseRoute(currentRoute());
     S.route = parsed.route;
     S.params = parsed.params;
+    S.query = parsed.params.query || {};
     if (S.route === '/join' && parsed.params.code) S.join = decodeCode(parsed.params.code);
     if (S.route === '/parent' && parsed.params.code) S.parentCode = parsed.params.code;
     var view = document.getElementById('view');

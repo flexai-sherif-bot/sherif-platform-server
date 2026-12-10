@@ -11,6 +11,13 @@ services:
         value: 22.11.0
       - key: TEACHER_CODE
         value: SHERIF-TEACHER
+      # خدمة البريد (اختياري): أضف واحدًا من المفتاحين من لوحة Render ← Environment
+      # - key: RESEND_API_KEY
+      #   sync: false
+      # - key: BREVO_API_KEY
+      #   sync: false
+      # - key: MAIL_FROM
+      #   value: منصة أ/ شريف الدمرداش <hmdysnh@gmail.com>
       - key: DATABASE_URL
         fromDatabase:
           name: sherif-platform-db

@@ -6,11 +6,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const db = require('./db');
+const mailer = require('./mailer');
 
 const PORT = process.env.PORT || 3000;
 const TEACHER_CODE = process.env.TEACHER_CODE || 'SHERIF-TEACHER';
 const PUBLIC = path.join(__dirname, 'public');
 const SESSION_DAYS = 60;
+const RESET_MINUTES = 30;
+const PUBLIC_URL = process.env.PUBLIC_URL || '';
 
 const PACKAGES = [
     { id: 'review', title: 'باقة المراجعة', credits: 60, price: '٦٠ ر.س', days: 30, perks: ['تصحيح آلي كامل', 'تقرير أسبوعي لولي الأمر', 'مراجعة الأخطاء'] },
@@ -78,10 +81,26 @@ function user(req) {
 }
 
 function publicUser(u) {
-    return { id: u.id, name: u.name, username: u.username, role: u.role, cls: u.cls || '', credits: u.credits || 0, createdAt: u.createdAt };
+    return { id: u.id, name: u.name, username: u.username, email: u.email || '', role: u.role, cls: u.cls || '', credits: u.credits || 0, createdAt: u.createdAt };
 }
 
 function normalize(text) { return String(text || '').trim().replace(/\s+/g, ' '); }
+
+function validEmail(text) { return /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(String(text || '').trim()); }
+
+function emailTaken(st, email, exceptId) {
+    return Object.values(st.users).some(function (u) { return u.email === email && u.id !== exceptId; });
+}
+
+function baseUrl(req) {
+    const configured = PUBLIC_URL || ('https://' + (req.headers.host || 'sherif-platform.onrender.com'));
+    return configured.replace(/\/$/, '');
+}
+
+function ensureState(st) {
+    if (!Array.isArray(st.resets)) st.resets = [];
+    return st;
+}
 
 function slugName(text) {
     return normalize(text).replace(/[^\u0600-\u06FFa-zA-Z0-9]/g, '-').slice(0, 40) || 'student';
@@ -90,7 +109,7 @@ function slugName(text) {
 /* ---------- مسارات API ---------- */
 
 async function handleApi(req, res, url) {
-    const st = db.state();
+    const st = ensureState(db.state());
     const route = url.pathname.replace(/^\/api/, '');
     const method = req.method;
 
@@ -103,13 +122,16 @@ async function handleApi(req, res, url) {
         const password = String(body.password || '');
         if (name.length < 3) return send(res, 400, { error: 'الاسم قصير جدًا' });
         if (password.length < 6) return send(res, 400, { error: 'كلمة المرور أقل من ٦ أحرف' });
+        const email = String(body.email || '').trim().toLowerCase();
+        if (email && !validEmail(email)) return send(res, 400, { error: 'الإيميل غير صحيح' });
+        if (email && emailTaken(st, email, null)) return send(res, 409, { error: 'الإيميل مستخدم في حساب آخر' });
         const exists = Object.values(st.users).some(function (u) { return u.username === username; });
         if (exists) return send(res, 409, { error: 'اسم المستخدم مستخدم بالفعل' });
         const role = body.role === 'teacher' ? (String(body.teacherCode || '') === TEACHER_CODE ? 'teacher' : null) : 'student';
         if (role === null) return send(res, 403, { error: 'كود المعلم غير صحيح' });
         const id = 'u' + (st.seq++);
         st.users[id] = {
-            id: id, name: name, username: username, pass: hash(password), role: role,
+            id: id, name: name, username: username, email: email, pass: hash(password), role: role,
             cls: normalize(body.cls || ''), credits: 0, createdAt: now()
         };
         const tok = token();
@@ -121,7 +143,7 @@ async function handleApi(req, res, url) {
     if (route === '/auth/login' && method === 'POST') {
         const body = await readBody(req);
         const username = normalize(body.username || '').toLowerCase();
-        const account = Object.values(st.users).find(function (u) { return u.username === username; });
+        const account = Object.values(st.users).find(function (u) { return u.username === username || (u.email && u.email === username); });
         if (!account || !verify(body.password, account.pass)) return send(res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
         const tok = token();
         st.sessions[tok] = { userId: account.id, expires: now() + SESSION_DAYS * 864e5 };
@@ -129,7 +151,62 @@ async function handleApi(req, res, url) {
         return send(res, 200, { token: tok, user: publicUser(account) });
     }
 
+    if (route === '/auth/forgot' && method === 'POST') {
+        const body = await readBody(req);
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!validEmail(email)) return send(res, 400, { error: 'اكتب إيميلًا صحيحًا' });
+        const generic = { ok: true, message: 'لو الإيميل مسجل عندنا، وصلك رابط تغيير كلمة السر.' };
+        const recent = st.resets.filter(function (r) { return r.email === email && r.at > now() - 36e5; });
+        if (recent.length >= 4) return send(res, 429, { error: 'طلبات كثيرة على نفس الإيميل، جرّب بعد ساعة' });
+        const account = Object.values(st.users).find(function (u) { return u.email === email; });
+        if (!account) return send(res, 200, generic);
+        st.resets.forEach(function (r) { if (r.userId === account.id && !r.used) r.used = true; });
+        const record = {
+            token: crypto.randomBytes(24).toString('hex'), userId: account.id, email: email,
+            at: now(), expires: now() + RESET_MINUTES * 6e4, used: false, sent: false, provider: '', reason: ''
+        };
+        record.link = baseUrl(req) + '/#/reset?token=' + record.token;
+        st.resets.push(record);
+        if (st.resets.length > 800) st.resets = st.resets.slice(-800);
+        db.save();
+        const mail = await mailer.sendReset({ to: email, name: account.name, link: record.link, minutes: RESET_MINUTES });
+        record.sent = !!mail.ok;
+        record.provider = mail.provider || '';
+        record.reason = mail.reason || '';
+        db.save();
+        return send(res, 200, generic);
+    }
+
+    if (route === '/auth/reset' && method === 'POST') {
+        const body = await readBody(req);
+        const tok = String(body.token || '').trim();
+        const password = String(body.password || '');
+        if (password.length < 6) return send(res, 400, { error: 'كلمة المرور أقل من ٦ أحرف' });
+        const record = st.resets.find(function (r) { return r.token === tok; });
+        if (!record || record.used) return send(res, 400, { error: 'الرابط غير صحيح أو مستخدم من قبل، اطلب رابطًا جديدًا' });
+        if (record.expires < now()) return send(res, 400, { error: 'انتهت صلاحية الرابط، اطلب رابطًا جديدًا' });
+        const account = st.users[record.userId];
+        if (!account) return send(res, 400, { error: 'الحساب غير موجود' });
+        account.pass = hash(password);
+        record.used = true;
+        record.usedAt = now();
+        Object.keys(st.sessions).forEach(function (key) { if (st.sessions[key].userId === account.id) delete st.sessions[key]; });
+        db.save();
+        return send(res, 200, { ok: true, username: account.username, name: account.name });
+    }
+
     const me = user(req);
+
+    if (route === '/me/email' && method === 'POST') {
+        if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
+        const body = await readBody(req);
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!validEmail(email)) return send(res, 400, { error: 'اكتب إيميلًا صحيحًا' });
+        if (emailTaken(st, email, me.id)) return send(res, 409, { error: 'الإيميل مستخدم في حساب آخر' });
+        st.users[me.id].email = email;
+        db.save();
+        return send(res, 200, { ok: true, user: publicUser(st.users[me.id]) });
+    }
 
     if (route === '/me') {
         if (!me) return send(res, 401, { error: 'غير مسجل' });
@@ -289,7 +366,12 @@ async function handleApi(req, res, url) {
         return send(res, 200, {
             students: rowsData, missed: missed,
             totals: { students: students.length, attempts: totalAttempts, questions: totalQuestions, accuracy: totalQuestions ? Math.round((totalCorrect / totalQuestions) * 100) : 0 },
-            submissions: st.submissions.slice(-40).reverse()
+            submissions: st.submissions.slice(-40).reverse(),
+            resets: st.resets.filter(function (r) { return !r.used && r.expires > now(); }).slice(-20).reverse().map(function (r) {
+                const owner = st.users[r.userId] || {};
+                return { email: r.email, name: owner.name || '', username: owner.username || '', at: r.at, link: r.link || '', sent: !!r.sent, reason: r.reason || '', provider: r.provider || '' };
+            }),
+            mail: { configured: mailer.configured(), provider: mailer.providerName() }
         });
     }
 
