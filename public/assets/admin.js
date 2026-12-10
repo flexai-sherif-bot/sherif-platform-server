@@ -846,10 +846,13 @@ function buildNav() {
         var text = (item.icon ? item.icon + ' ' : '') + item.label;
         return '<a href="#' + item.route + '" data-route="' + esc(item.route) + '">' + esc(text) + '</a>';
     }).join('');
-    html += '<a href="#/account" data-route="/account">حسابي</a><a href="#/wallet" data-route="/wallet">المحفظة</a><a href="#/suggest" data-route="/suggest">الاقتراحات</a>';
-    if (CLOUD.user && CLOUD.user.role === 'teacher') {
-        html += '<a href="#/teacher" data-route="/teacher">لوحة المعلم</a><a href="#/manage" data-route="/manage">إدارة المنصة</a>';
-    }
+    var have = {};
+    NAV_ITEMS.forEach(function (item) { have[item.route] = true; });
+    var extra = [['/account', 'حسابي', '👤'], ['/wallet', 'المحفظة', '💳'], ['/suggest', 'الاقتراحات', '💡']];
+    if (CLOUD.user && CLOUD.user.role === 'teacher') extra = extra.concat([['/teacher', 'لوحة المعلم', '🧑‍🏫'], ['/manage', 'إدارة المنصة', '⚙️']]);
+    html += extra.filter(function (item) { return !have[item[0]]; }).map(function (item) {
+        return '<a href="#' + item[0] + '" data-route="' + item[0] + '">' + item[2] + ' ' + item[1] + '</a>';
+    }).join('');
     nav.innerHTML = html;
     nav.setAttribute('data-cloud', 'on');
     var links = nav.querySelectorAll('a');

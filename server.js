@@ -131,7 +131,7 @@ function ensureState(st) {
 
 function sectionOut(item, index) {
     return {
-        id: item.id, label: item.label, icon: item.icon || '', route: item.route,
+        id: item.id, label: item.label, icon: item.icon || DEFAULT_ICONS[item.route] || '', route: item.route,
         order: index, visible: item.visible !== false, grades: Array.isArray(item.grades) ? item.grades : [],
         kind: item.kind || 'link'
     };
@@ -140,6 +140,33 @@ function sectionOut(item, index) {
 function publicPackages(st) {
     return (st.packages || []).map(function (p) {
         return { id: p.id, title: p.title, credits: Number(p.credits) || 0, price: p.price || '', days: Number(p.days) || 30, perks: Array.isArray(p.perks) ? p.perks : [] };
+    });
+}
+
+const DEFAULT_ICONS = {
+    '/': '🏠', '/lessons': '📖', '/exam': '📝', '/mistakes': '🔁', '/bank': '🔍', '/worksheet': '🗒️',
+    '/plan': '🗓️', '/class': '📌', '/honor': '🏆', '/parent': '👨‍👩‍👦', '/report': '📊', '/files': '📁',
+    '/stats': '📈', '/community': '💬', '/account': '👤', '/wallet': '💳', '/suggest': '💡',
+    '/teacher': '🧑‍🏫', '/manage': '⚙️'
+};
+
+const SYSTEM_SECTIONS = [
+    { id: 'sys-account', label: 'حسابي', route: '/account', icon: '👤', order: 100, roles: ['student', 'teacher', 'guest'] },
+    { id: 'sys-wallet', label: 'المحفظة', route: '/wallet', icon: '💳', order: 101, roles: ['student', 'teacher', 'guest'] },
+    { id: 'sys-suggest', label: 'الاقتراحات', route: '/suggest', icon: '💡', order: 102, roles: ['student', 'teacher', 'guest'] },
+    { id: 'sys-teacher', label: 'لوحة المعلم', route: '/teacher', icon: '🧑‍🏫', order: 103, roles: ['teacher'] },
+    { id: 'sys-manage', label: 'إدارة المنصة', route: '/manage', icon: '⚙️', order: 104, roles: ['teacher'] }
+];
+
+function systemNav(role) {
+    const who = role || 'guest';
+    return SYSTEM_SECTIONS.filter(function (item) {
+        return item.roles.indexOf(who) !== -1;
+    }).map(function (item) {
+        return {
+            id: item.id, label: item.label, icon: item.icon, route: item.route,
+            order: item.order, visible: true, grades: [], kind: 'system', editable: false
+        };
     });
 }
 
@@ -313,7 +340,8 @@ async function handleApi(req, res, url) {
     }
 
     if (route === '/ui') {
-        return send(res, 200, { nav: publicNav(st) });
+        const viewer = user(req);
+        return send(res, 200, { nav: publicNav(st).concat(systemNav(viewer ? viewer.role : 'guest')) });
     }
 
     if (route === '/content') {
@@ -643,7 +671,7 @@ async function handleApi(req, res, url) {
     }
 
     if (route === '/sections' && method === 'GET') {
-        return send(res, 200, { sections: st.ui.nav.map(sectionOut) });
+        return send(res, 200, { sections: st.ui.nav.map(sectionOut).concat(systemNav(me.role)) });
     }
 
     if (route === '/sections' && method === 'POST') {
