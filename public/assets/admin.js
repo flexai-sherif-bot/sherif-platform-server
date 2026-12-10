@@ -165,11 +165,26 @@ function adminQuestions() {
         '<label class="field"><span>شرح الإجابة (اختياري)</span><input id="adm-q-why" type="text"></label>' +
         '<div class="actions"><button type="button" class="btn" data-act="admin-q-add">أضف السؤال</button></div>');
 
+    if (ADMIN.editQuestion) {
+        var q0 = ADMIN.editQuestion;
+        out += group('تعديل سؤال', esc(q0.q),
+            '<label class="field"><span>نص السؤال</span><textarea id="adm-eq-q" rows="2">' + esc(q0.q) + '</textarea></label>' +
+            '<label class="field"><span>الإجابة الصحيحة</span><input id="adm-eq-a" type="text" value="' + esc(q0.a) + '"></label>' +
+            '<label class="field"><span>اختيار خاطئ ١</span><input id="adm-eq-w1" type="text" value="' + esc((q0.w || [])[0] || '') + '"></label>' +
+            '<label class="field"><span>اختيار خاطئ ٢</span><input id="adm-eq-w2" type="text" value="' + esc((q0.w || [])[1] || '') + '"></label>' +
+            '<label class="field"><span>اختيار خاطئ ٣ (اختياري)</span><input id="adm-eq-w3" type="text" value="' + esc((q0.w || [])[2] || '') + '"></label>' +
+            '<label class="field"><span>التصنيف</span><input id="adm-eq-cat" type="text" value="' + esc(q0.cat || '') + '"></label>' +
+            '<label class="field"><span>الشرح</span><input id="adm-eq-why" type="text" value="' + esc(q0.why || '') + '"></label>' +
+            '<div class="actions"><button type="button" class="btn" data-act="admin-eq-save" data-value="' + esc(q0.id) + '">احفظ التعديل</button>' +
+            '<button type="button" class="btn btn-3" data-act="admin-eq-close">إغلاق</button></div>');
+    }
+
     out += group('آخر الأسئلة', num(d.questions.length) + ' سؤال',
         d.questions.length ? '<div class="table"><div class="table-row"><span>السؤال</span><span>الإجابة</span><span>إجراء</span></div>' +
             d.questions.map(function (q) {
                 return '<div class="table-row"><span>' + esc(q.q) + '</span><span>' + esc(q.a) + '</span>' +
-                    '<span><button type="button" class="btn btn-3 btn-sm" data-act="admin-q-del" data-value="' + esc(q.id) + '">حذف</button></span></div>';
+                    '<span class="actions"><button type="button" class="btn btn-2 btn-sm" data-act="admin-eq-open" data-value="' + esc(q.id) + '">تعديل</button>' +
+                    '<button type="button" class="btn btn-3 btn-sm" data-act="admin-q-del" data-value="' + esc(q.id) + '">حذف</button></span></div>';
             }).join('') + '</div>'
             : '<p class="caption">لا توجد أسئلة مضافة بعد.</p>');
     return out;
@@ -331,7 +346,8 @@ function adminCenter() {
     out += group('كشف الشهر', 'كشف مدفوعات شهري',
         '<label class="field"><span>الشهر</span><select id="adm-st-month">' + months.map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + '</option>'; }).join('') + '</select></label>' +
         '<div class="actions"><button type="button" class="btn btn-2" data-act="admin-statement">اعرض الكشف</button>' +
-        '<button type="button" class="btn btn-3" data-act="admin-print">اطبع</button></div>' +
+        '<button type="button" class="btn btn-3" data-act="admin-print">اطبع</button>' +
+        '<button type="button" class="btn btn-3" data-act="admin-csv">نزّل CSV (إكسل)</button></div>' +
         (ADMIN.statement ? facts([
             { label: 'الشهر', value: ADMIN.statement.month },
             { label: 'الطلاب', value: num(ADMIN.statement.totals.students) },
@@ -539,6 +555,20 @@ document.addEventListener('click', function (event) {
         }).then(function (data) { adminDone(data, 'تمت إضافة السؤال.'); }).catch(adminFail);
         return;
     }
+    if (act === 'admin-eq-open') {
+        var found = (ADMIN.data.questions || []).filter(function (q) { return q.id === value; })[0];
+        ADMIN.editQuestion = found || null; render();
+        return;
+    }
+    if (act === 'admin-eq-close') { ADMIN.editQuestion = null; render(); return; }
+    if (act === 'admin-eq-save') {
+        adminApi('/admin/question/update', {
+            id: value, q: val('adm-eq-q'), a: val('adm-eq-a'),
+            w: [val('adm-eq-w1'), val('adm-eq-w2'), val('adm-eq-w3')],
+            cat: val('adm-eq-cat'), why: val('adm-eq-why')
+        }).then(function (data) { ADMIN.editQuestion = null; adminDone(data, 'تم تعديل السؤال.'); }).catch(adminFail);
+        return;
+    }
     if (act === 'admin-q-del') {
         adminApi('/admin/question/delete', { id: value }).then(function (data) { adminDone(data, 'تم حذف السؤال.'); }).catch(adminFail);
         return;
@@ -602,6 +632,22 @@ document.addEventListener('click', function (event) {
         return;
     }
     if (act === 'admin-print') { window.print(); return; }
+    if (act === 'admin-csv') {
+        if (!ADMIN.statement) { adminFail(new Error('اعرض الكشف الأول')); return; }
+        var lines = ['الشهر,الطالب,الصف,المجموعة,الحالة,المدفوع,المطلوب'];
+        ADMIN.statement.rows.forEach(function (r) {
+            lines.push([ADMIN.statement.month, r.name, r.cls || '', r.group, r.paid ? 'سدد' : 'لم يسدد', r.amount, r.fee].join(','));
+        });
+        lines.push(['الإجمالي', '', '', '', ADMIN.statement.totals.paid + ' من ' + ADMIN.statement.totals.students, ADMIN.statement.totals.collected, ADMIN.statement.totals.expected].join(','));
+        var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'كشف-' + ADMIN.statement.month + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+    }
     if (act === 'admin-pay-del') {
         adminApi('/admin/payment/' + encodeURIComponent(value), null, 'DELETE')
             .then(function (data) { adminDone(data, 'تم حذف الدفعة.'); }).catch(adminFail);

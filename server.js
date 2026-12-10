@@ -776,6 +776,28 @@ async function handleApi(req, res, url) {
         return send(res, 200, adminOverview(st));
     }
 
+    if (route === '/admin/question/update' && method === 'POST') {
+        const body = await readBody(req);
+        const item = st.questions.find(function (q) { return q.id === body.id; });
+        if (!item) return send(res, 404, { error: 'السؤال غير موجود' });
+        const next = {
+            q: body.q !== undefined ? normalize(body.q).slice(0, 400) : item.q,
+            a: body.a !== undefined ? normalize(body.a).slice(0, 300) : item.a,
+            w: Array.isArray(body.w)
+                ? body.w.map(function (w) { return normalize(w).slice(0, 300); }).filter(function (w) { return w.length > 0; }).slice(0, 4)
+                : item.w,
+            why: body.why !== undefined ? String(body.why).slice(0, 600) : item.why,
+            cat: body.cat !== undefined ? normalize(body.cat).slice(0, 60) : item.cat
+        };
+        if (!next.q || !next.a || !Array.isArray(next.w) || next.w.length < 2) {
+            return send(res, 400, { error: 'السؤال يحتاج نصًا وإجابة صحيحة واختيارين خاطئين' });
+        }
+        item.q = next.q; item.a = next.a; item.w = next.w; item.why = next.why; item.cat = next.cat;
+        item.at = now();
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
     if (route === '/admin/question/delete' && method === 'POST') {
         const body = await readBody(req);
         st.questions = st.questions.filter(function (q) { return q.id !== body.id; });
