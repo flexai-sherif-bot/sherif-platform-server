@@ -122,6 +122,9 @@ function ensureState(st) {
     if (!Array.isArray(st.lessons)) st.lessons = [];
     if (!Array.isArray(st.questions)) st.questions = [];
     if (!Array.isArray(st.suggestions)) st.suggestions = [];
+    if (!Array.isArray(st.groups)) st.groups = [];
+    if (!Array.isArray(st.attendance)) st.attendance = [];
+    if (!Array.isArray(st.payments)) st.payments = [];
     return st;
 }
 
@@ -180,9 +183,27 @@ function adminOverview(st) {
         questions: st.questions.slice(-30).reverse(),
         students: Object.values(st.users).filter(function (u) { return u.role === 'student'; }).map(function (u) {
             const attempts = st.attempts.filter(function (a) { return a.userId === u.id; });
-            return { id: u.id, name: u.name, username: u.username, email: u.email || '', cls: u.cls || '', attempts: attempts.length, at: u.createdAt };
+            const group = st.groups.find(function (g) { return g.id === u.group; }) || null;
+            const paid = st.payments.filter(function (pay) { return pay.userId === u.id; });
+            const lastPaid = paid.length ? paid[paid.length - 1].month : '';
+            return {
+                id: u.id, name: u.name, username: u.username, email: u.email || '', cls: u.cls || '',
+                attempts: attempts.length, at: u.createdAt, groupId: u.group || '', group: group ? group.name : '', lastPaid: lastPaid
+            };
         }),
         suggestions: st.suggestions.slice(-50).reverse(),
+        groups: st.groups.map(function (g) {
+            return { id: g.id, name: g.name, grade: g.grade, gradeLabel: GRADE_LABELS[g.grade] || '', schedule: g.schedule || '', fee: g.fee || 0,
+                students: Object.values(st.users).filter(function (u) { return u.group === g.id; }).length };
+        }),
+        attendance: st.attendance.slice(-15).reverse().map(function (a) {
+            const group = st.groups.find(function (g) { return g.id === a.groupId; }) || {};
+            return { id: a.id, groupId: a.groupId, group: group.name || '—', date: a.date, present: (a.present || []).length, absent: (a.absent || []).length };
+        }),
+        payments: st.payments.slice(-30).reverse().map(function (pay) {
+            const owner = st.users[pay.userId] || {};
+            return { id: pay.id, userId: pay.userId, name: owner.name || '—', month: pay.month, amount: pay.amount, at: pay.at, note: pay.note || '' };
+        }),
         grades: GRADE_LABELS
     };
 }
@@ -813,6 +834,84 @@ async function handleApi(req, res, url) {
         if (!item) return send(res, 404, { error: 'الاقتراح غير موجود' });
         item.status = body.status === 'approved' ? 'approved' : body.status === 'rejected' ? 'rejected' : 'new';
         item.reviewedAt = now();
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    /* ---------- إدارة السنتر: مجموعات، حضور، اشتراكات ---------- */
+
+    if (route === '/admin/group' && method === 'POST') {
+        const body = await readBody(req);
+        const name = normalize(body.name).slice(0, 60);
+        if (name.length < 2) return send(res, 400, { error: 'اكتب اسم المجموعة' });
+        const group = {
+            id: 'g' + (st.seq++), name: name,
+            grade: GRADE_LABELS[body.grade] ? body.grade : 'g3',
+            schedule: normalize(body.schedule).slice(0, 120),
+            fee: Math.max(0, Number(body.fee) || 0), at: now()
+        };
+        st.groups.push(group);
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route.indexOf('/admin/group/') === 0 && method === 'DELETE') {
+        const id = route.replace('/admin/group/', '');
+        st.groups = st.groups.filter(function (g) { return g.id !== id; });
+        Object.values(st.users).forEach(function (u) { if (u.group === id) delete u.group; });
+        st.attendance = st.attendance.filter(function (a) { return a.groupId !== id; });
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/group/student' && method === 'POST') {
+        const body = await readBody(req);
+        const account = st.users[body.studentId];
+        if (!account || account.role !== 'student') return send(res, 404, { error: 'الطالب غير موجود' });
+        if (body.groupId) {
+            if (!st.groups.some(function (g) { return g.id === body.groupId; })) return send(res, 404, { error: 'المجموعة غير موجودة' });
+            account.group = body.groupId;
+        } else {
+            delete account.group;
+        }
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/attendance' && method === 'POST') {
+        const body = await readBody(req);
+        const group = st.groups.find(function (g) { return g.id === body.groupId; });
+        if (!group) return send(res, 404, { error: 'اختر المجموعة' });
+        const date = normalize(body.date).slice(0, 10) || new Date().toISOString().slice(0, 10);
+        const present = (Array.isArray(body.present) ? body.present : []).filter(function (id) { return !!st.users[id]; });
+        const members = Object.values(st.users).filter(function (u) { return u.group === group.id; });
+        const absent = members.map(function (u) { return u.id; }).filter(function (id) { return present.indexOf(id) < 0; });
+        const record = { id: 'a' + (st.seq++), groupId: group.id, date: date, present: present, absent: absent, at: now() };
+        st.attendance.push(record);
+        if (st.attendance.length > 2000) st.attendance = st.attendance.slice(-2000);
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/payment' && method === 'POST') {
+        const body = await readBody(req);
+        const account = st.users[body.studentId];
+        if (!account || account.role !== 'student') return send(res, 404, { error: 'الطالب غير موجود' });
+        const month = normalize(body.month).slice(0, 7) || new Date().toISOString().slice(0, 7);
+        if (!/^\d{4}-\d{2}$/.test(month)) return send(res, 400, { error: 'اكتب الشهر بصيغة 2026-12' });
+        const payment = {
+            id: 'pay' + (st.seq++), userId: account.id, groupId: account.group || '',
+            month: month, amount: Math.max(0, Number(body.amount) || 0),
+            note: normalize(body.note).slice(0, 120), at: now()
+        };
+        st.payments.push(payment);
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route.indexOf('/admin/payment/') === 0 && method === 'DELETE') {
+        const id = route.replace('/admin/payment/', '');
+        st.payments = st.payments.filter(function (pay) { return pay.id !== id; });
         db.save();
         return send(res, 200, adminOverview(st));
     }

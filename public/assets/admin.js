@@ -248,6 +248,97 @@ function adminSuggestions() {
         : '<p class="caption">لا توجد اقتراحات بعد. الطلاب يقدرون يرسلون اقتراحاتهم من صفحة «الاقتراحات».</p>');
 }
 
+/* ---------- السنتر: مجموعات، حضور، اشتراكات ---------- */
+
+function adminCenter() {
+    var d = ADMIN.data;
+    var groups = d.groups || [];
+    var students = d.students || [];
+    var months = [];
+    for (var i = 0; i < 6; i += 1) {
+        var dt = new Date();
+        dt.setMonth(dt.getMonth() - i);
+        months.push(dt.toISOString().slice(0, 7));
+    }
+    var gradeOptions = Object.keys(d.grades).map(function (code) {
+        return '<option value="' + esc(code) + '">' + esc(d.grades[code]) + '</option>';
+    }).join('');
+
+    var out = group('المجموعات', 'أضف مجموعة',
+        '<p class="caption">المجموعة هي فصل السنتر: اسم + صف + موعد + اشتراك شهري. بعدها تضيف الطلاب عليها، وتسجل الحضور والاشتراك.</p>' +
+        '<label class="field"><span>اسم المجموعة</span><input id="adm-gr-name" type="text" placeholder="مثال: خامس أ — السبت"></label>' +
+        '<label class="field"><span>الصف</span><select id="adm-gr-grade">' + gradeOptions + '</select></label>' +
+        '<label class="field"><span>الموعد</span><input id="adm-gr-schedule" type="text" placeholder="السبت ٤ عصرًا"></label>' +
+        '<label class="field"><span>الاشتراك الشهري (ر.س)</span><input id="adm-gr-fee" type="number" min="0" placeholder="150"></label>' +
+        '<div class="actions"><button type="button" class="btn" data-act="admin-group-add">أضف المجموعة</button></div>');
+
+    out += group('مجموعاتي', num(groups.length) + ' مجموعة',
+        groups.length ? '<div class="table"><div class="table-row"><span>المجموعة</span><span>الصف</span><span>الموعد</span><span>طلاب</span><span>الاشتراك</span><span>إجراء</span></div>' +
+            groups.map(function (g) {
+                return '<div class="table-row"><span>' + esc(g.name) + '</span><span>' + esc(g.gradeLabel) + '</span>' +
+                    '<span>' + esc(g.schedule || '—') + '</span><span>' + num(g.students) + '</span>' +
+                    '<span>' + num(g.fee) + ' ر.س</span>' +
+                    '<span><button type="button" class="btn btn-3 btn-sm" data-act="admin-group-del" data-value="' + esc(g.id) + '">حذف</button></span></div>';
+            }).join('') + '</div>'
+            : '<p class="caption">لا توجد مجموعات بعد.</p>');
+
+    out += group('توزيع الطلاب', 'ضم طالب لمجموعة',
+        students.length ? '<label class="field"><span>الطالب</span><select id="adm-assign-student">' +
+            students.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + ' — ' + esc(s.cls || 'بدون صف') + '</option>'; }).join('') +
+            '</select></label>' +
+            '<label class="field"><span>المجموعة</span><select id="adm-assign-group"><option value="">بدون مجموعة</option>' +
+            groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('') + '</select></label>' +
+            '<div class="actions"><button type="button" class="btn btn-2" data-act="admin-assign">احفظ</button></div>'
+            : '<p class="caption">أضف طلابًا أولًا من تبويب الطلاب.</p>');
+
+    out += group('تسجيل حضور', 'حضور حصة',
+        groups.length ? '<label class="field"><span>المجموعة</span><select id="adm-att-group">' +
+            groups.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('') + '</select></label>' +
+            '<label class="field"><span>التاريخ</span><input id="adm-att-date" type="date" value="' + new Date().toISOString().slice(0, 10) + '"></label>' +
+            '<p class="caption">اختار الحاضرين (اللي مش محدد يعتبر غائب):</p>' +
+            '<div class="actions" style="flex-wrap:wrap">' + students.map(function (s) {
+                return '<label class="caption" style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" data-att="' + esc(s.id) + '"> ' + esc(s.name) + (s.group ? ' (' + esc(s.group) + ')' : '') + '</label>';
+            }).join('') + '</div>' +
+            '<div class="actions"><button type="button" class="btn" data-act="admin-att-save">احفظ الحضور</button></div>'
+            : '<p class="caption">أضف مجموعة أولًا.</p>');
+
+    out += group('سجل الحضور', num((d.attendance || []).length) + ' حصة',
+        (d.attendance || []).length ? '<div class="table"><div class="table-row"><span>المجموعة</span><span>التاريخ</span><span>حاضر</span><span>غائب</span></div>' +
+            d.attendance.map(function (a) {
+                return '<div class="table-row"><span>' + esc(a.group) + '</span><span>' + esc(a.date) + '</span><span>' + num(a.present) + '</span><span>' + num(a.absent) + '</span></div>';
+            }).join('') + '</div>'
+            : '<p class="caption">لا يوجد سجل بعد.</p>');
+
+    out += group('الاشتراكات', 'تسجيل دفع',
+        students.length ? '<label class="field"><span>الطالب</span><select id="adm-pay-student">' +
+            students.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(s.name) + (s.group ? ' — ' + esc(s.group) : '') + '</option>'; }).join('') +
+            '</select></label>' +
+            '<label class="field"><span>الشهر</span><select id="adm-pay-month">' + months.map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + '</option>'; }).join('') + '</select></label>' +
+            '<label class="field"><span>المبلغ (ر.س)</span><input id="adm-pay-amount" type="number" min="0" placeholder="150"></label>' +
+            '<label class="field"><span>ملاحظة</span><input id="adm-pay-note" type="text" placeholder="كاش / تحويل"></label>' +
+            '<div class="actions"><button type="button" class="btn" data-act="admin-pay-add">سجّل الدفع</button></div>'
+            : '<p class="caption">أضف طلابًا أولًا.</p>');
+
+    out += group('آخر المدفوعات', num((d.payments || []).length) + ' دفعة',
+        (d.payments || []).length ? '<div class="table"><div class="table-row"><span>الطالب</span><span>الشهر</span><span>المبلغ</span><span>إجراء</span></div>' +
+            d.payments.map(function (pay) {
+                return '<div class="table-row"><span>' + esc(pay.name) + '</span><span>' + esc(pay.month) + '</span>' +
+                    '<span>' + num(pay.amount) + ' ر.س</span>' +
+                    '<span><button type="button" class="btn btn-3 btn-sm" data-act="admin-pay-del" data-value="' + esc(pay.id) + '">حذف</button></span></div>';
+            }).join('') + '</div>'
+            : '<p class="caption">لا توجد مدفوعات مسجلة.</p>');
+
+    var unpaid = students.filter(function (s) {
+        var current = months[0];
+        return !(d.payments || []).some(function (pay) { return pay.userId === s.id && pay.month === current; });
+    });
+    out += group('متابعة الشهر الحالي', months[0] + ' — ' + num(students.length - unpaid.length) + ' دفعوا',
+        unpaid.length ? '<p class="caption">لم يسددوا هذا الشهر:</p>' + rows(unpaid.map(function (s) {
+            return { name: s.name, detail: s.group || 'بدون مجموعة', value: 'غير مسدد' };
+        })) : '<p class="caption">كل الطلاب سددوا هذا الشهر.</p>');
+    return out;
+}
+
 /* ---------- الصفحة ---------- */
 
 function viewAdmin() {
@@ -262,7 +353,7 @@ function viewAdmin() {
         return group('لوحة التحكم', 'جارٍ التحميل', '<p>يتم تحميل بيانات اللوحة…</p>');
     }
 
-    var tabs = [['sections', 'الأقسام والتبويبات'], ['lessons', 'الدروس'], ['questions', 'الأسئلة'], ['students', 'الطلاب'], ['suggestions', 'الاقتراحات']];
+    var tabs = [['sections', 'الأقسام والتبويبات'], ['lessons', 'الدروس'], ['questions', 'الأسئلة'], ['students', 'الطلاب'], ['center', 'السنتر'], ['suggestions', 'الاقتراحات']];
     var out = group('لوحة التحكم', 'تحكم كامل من غير كود',
         '<p class="caption">من هنا تضيف تبويبات ودروسًا وأسئلة وحسابات طلاب، وتوافق على الاقتراحات. كل تعديل يظهر للطلاب فورًا.</p>' +
         '<div class="actions">' + tabs.map(function (tab) {
@@ -271,7 +362,8 @@ function viewAdmin() {
         (ADMIN.notice ? callout('تم', esc(ADMIN.notice)) : '') +
         (ADMIN.error ? callout('تعذر', esc(ADMIN.error), 'bad') : ''));
 
-    if (ADMIN.tab === 'lessons') out += adminLessons();
+    if (ADMIN.tab === 'center') out += adminCenter();
+    else if (ADMIN.tab === 'lessons') out += adminLessons();
     else if (ADMIN.tab === 'questions') out += adminQuestions();
     else if (ADMIN.tab === 'students') out += adminStudents();
     else if (ADMIN.tab === 'suggestions') out += adminSuggestions();
@@ -447,6 +539,48 @@ document.addEventListener('click', function (event) {
     if (act === 'admin-st-pass') {
         adminApi('/admin/student/password', { id: value, password: val('adm-pw-' + value) })
             .then(function (data) { adminDone(null, 'كلمة السر الجديدة للطالب ' + data.username + ': ' + data.password); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-group-add') {
+        adminApi('/admin/group', {
+            name: val('adm-gr-name'), grade: (document.getElementById('adm-gr-grade') || {}).value || 'g3',
+            schedule: val('adm-gr-schedule'), fee: val('adm-gr-fee')
+        }).then(function (data) { adminDone(data, 'تمت إضافة المجموعة.'); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-group-del') {
+        adminApi('/admin/group/' + encodeURIComponent(value), null, 'DELETE')
+            .then(function (data) { adminDone(data, 'تم حذف المجموعة.'); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-assign') {
+        adminApi('/admin/group/student', {
+            studentId: (document.getElementById('adm-assign-student') || {}).value || '',
+            groupId: (document.getElementById('adm-assign-group') || {}).value || ''
+        }).then(function (data) { adminDone(data, 'تم التوزيع.'); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-att-save') {
+        var present = [];
+        var boxes = document.querySelectorAll('input[data-att]');
+        for (var i = 0; i < boxes.length; i += 1) if (boxes[i].checked) present.push(boxes[i].getAttribute('data-att'));
+        adminApi('/admin/attendance', {
+            groupId: (document.getElementById('adm-att-group') || {}).value || '',
+            date: val('adm-att-date'), present: present
+        }).then(function (data) { adminDone(data, 'تم تسجيل الحضور.'); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-pay-add') {
+        adminApi('/admin/payment', {
+            studentId: (document.getElementById('adm-pay-student') || {}).value || '',
+            month: (document.getElementById('adm-pay-month') || {}).value || '',
+            amount: val('adm-pay-amount'), note: val('adm-pay-note')
+        }).then(function (data) { adminDone(data, 'تم تسجيل الدفع.'); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-pay-del') {
+        adminApi('/admin/payment/' + encodeURIComponent(value), null, 'DELETE')
+            .then(function (data) { adminDone(data, 'تم حذف الدفعة.'); }).catch(adminFail);
         return;
     }
     if (act === 'admin-st-open') {
