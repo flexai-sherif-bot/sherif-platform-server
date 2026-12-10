@@ -123,6 +123,9 @@ function viewAccount() {
             '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-pull">اسحب تقدمي من السيرفر</button>' +
             '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-push-local">ارفع نتائج هذا الجهاز</button>' +
             '<button type="button" class="btn btn-3 btn-sm" data-act="cloud-logout">تسجيل الخروج</button></div>' +
+            '<label class="field"><span>تغيير كلمة السر: كلمة السر الحالية</span><input id="acc-cur" type="password"></label>' +
+            '<label class="field"><span>كلمة السر الجديدة</span><input id="acc-new" type="password"></label>' +
+            '<div class="actions"><button type="button" class="btn btn-2 btn-sm" data-act="cloud-change-pass">غيّر كلمة السر</button></div>' +
             '<div class="actions" style="align-items:flex-end"><label class="field" style="flex:1"><span>إضافة أو تغيير الإيميل (لاستعادة كلمة السر)</span>' +
             '<input id="acc-email" type="email" dir="ltr" value="' + esc(u.email || '') + '" placeholder="name@example.com"></label>' +
             '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-set-email">حفظ الإيميل</button></div>' +
@@ -318,6 +321,17 @@ document.addEventListener('click', function (event) {
         return;
     }
 
+    if (act === 'cloud-change-pass') {
+        var cur = (document.getElementById('acc-cur') || {}).value || '';
+        var nxt = (document.getElementById('acc-new') || {}).value || '';
+        CLOUD.notice = '';
+        if (nxt.length < 6) { CLOUD.notice = 'كلمة السر الجديدة أقل من ٦ أحرف'; render(); return; }
+        cloudApi('/me/password', { method: 'POST', body: { current: cur, password: nxt } }).then(function () {
+            CLOUD.notice = 'تم تغيير كلمة السر.';
+            render();
+        }).catch(function (error) { CLOUD.notice = 'تعذر: ' + error.message; render(); });
+        return;
+    }
     if (act === 'cloud-forgot') {
         var mailTo = ((document.getElementById('acc-email') || {}).value || '').trim();
         CLOUD.error = ''; CLOUD.notice = '';

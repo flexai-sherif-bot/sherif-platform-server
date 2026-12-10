@@ -57,6 +57,8 @@ node server.js        # http://localhost:3000
 - `POST /api/auth/forgot` — {email}
 - `POST /api/auth/reset` — {token, password}
 - `POST /api/me/email` — {email} (تسجيل الدخول مطلوب)
+- `POST /api/me/password` — {current, password} (تغيير كلمة السر من داخل الحساب)
+- `POST /api/admin/student/reset-link` — {id} يرجع رابط استعادة جاهز يبعته المعلم للطالب
 - `GET /api/me`, `POST /api/logout`
 - `GET /api/progress`, `POST /api/attempt`
 - `GET|POST /api/posts`, `POST /api/posts/:id/reply`

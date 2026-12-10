@@ -333,6 +333,21 @@ async function handleApi(req, res, url) {
         return send(res, 200, { ok: true, user: publicUser(st.users[me.id]) });
     }
 
+    if (route === '/me/password' && method === 'POST') {
+        if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
+        const body = await readBody(req);
+        const current = String(body.current || '');
+        const next = String(body.password || '');
+        if (!verify(current, me.pass)) return send(res, 400, { error: 'كلمة السر الحالية غير صحيحة' });
+        if (next.length < 6) return send(res, 400, { error: 'كلمة السر الجديدة أقل من ٦ أحرف' });
+        st.users[me.id].pass = hash(next);
+        Object.keys(st.sessions).forEach(function (key) {
+            if (st.sessions[key].userId === me.id && key !== me.token) delete st.sessions[key];
+        });
+        db.save();
+        return send(res, 200, { ok: true });
+    }
+
     if (route === '/me') {
         if (!me) return send(res, 401, { error: 'غير مسجل' });
         return send(res, 200, { user: publicUser(me) });
@@ -720,6 +735,22 @@ async function handleApi(req, res, url) {
         Object.keys(st.sessions).forEach(function (key) { if (st.sessions[key].userId === account.id) delete st.sessions[key]; });
         db.save();
         return send(res, 200, { ok: true, username: account.username, password: password });
+    }
+
+    if (route === '/admin/student/reset-link' && method === 'POST') {
+        const body = await readBody(req);
+        const account = st.users[body.id];
+        if (!account) return send(res, 404, { error: 'الطالب غير موجود' });
+        st.resets.forEach(function (r) { if (r.userId === account.id && !r.used) r.used = true; });
+        const record = {
+            token: crypto.randomBytes(24).toString('hex'), userId: account.id, email: account.email || '',
+            at: now(), expires: now() + RESET_MINUTES * 6e4, used: false, sent: false, provider: '', reason: 'manual_by_teacher'
+        };
+        record.link = baseUrl(req) + '/#/reset?token=' + record.token;
+        st.resets.push(record);
+        if (st.resets.length > 800) st.resets = st.resets.slice(-800);
+        db.save();
+        return send(res, 200, { ok: true, name: account.name, username: account.username, link: record.link, minutes: RESET_MINUTES });
     }
 
     if (route === '/admin/student/delete' && method === 'POST') {

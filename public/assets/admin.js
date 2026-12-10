@@ -188,13 +188,14 @@ function adminStudents() {
 
     out += group('حسابات الطلاب', num(d.students.length) + ' طالب',
         d.students.length ? '<div class="table">' +
-            '<div class="table-row"><span>الطالب</span><span>المستخدم</span><span>الصف</span><span>محاولات</span><span>كلمة سر جديدة</span><span>إجراء</span></div>' +
+            '<div class="table-row"><span>الطالب</span><span>المستخدم / الإيميل</span><span>الصف</span><span>محاولات</span><span>كلمة سر جديدة</span><span>إجراء</span></div>' +
             d.students.map(function (s) {
-                return '<div class="table-row"><span>' + esc(s.name) + '</span><span dir="ltr">' + esc(s.username) + '</span>' +
+                return '<div class="table-row"><span>' + esc(s.name) + '</span><span dir="ltr">' + esc(s.username) + (s.email ? '<br>' + esc(s.email) : '') + '</span>' +
                     '<span>' + esc(s.cls || '—') + '</span><span>' + num(s.attempts) + '</span>' +
                     '<span><input id="adm-pw-' + esc(s.id) + '" type="text" dir="ltr" placeholder="كلمة سر جديدة"></span>' +
                     '<span class="actions">' +
                     '<button type="button" class="btn btn-2 btn-sm" data-act="admin-st-pass" data-value="' + esc(s.id) + '">غيّر</button>' +
+                    '<button type="button" class="btn btn-3 btn-sm" data-act="admin-st-link" data-value="' + esc(s.id) + '">رابط استعادة</button>' +
                     '<button type="button" class="btn btn-3 btn-sm" data-act="admin-st-del" data-value="' + esc(s.id) + '">حذف</button></span></div>';
             }).join('') + '</div>'
             : '<p class="caption">لا يوجد طلاب بعد.</p>');
@@ -415,6 +416,14 @@ document.addEventListener('click', function (event) {
     if (act === 'admin-st-pass') {
         adminApi('/admin/student/password', { id: value, password: val('adm-pw-' + value) })
             .then(function (data) { adminDone(null, 'كلمة السر الجديدة للطالب ' + data.username + ': ' + data.password); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-st-link') {
+        adminApi('/admin/student/reset-link', { id: value }).then(function (data) {
+            ADMIN.error = '';
+            ADMIN.notice = 'رابط استعادة لـ' + data.name + ' (صالح ' + data.minutes + ' دقيقة): ' + data.link;
+            render();
+        }).catch(adminFail);
         return;
     }
     if (act === 'admin-st-del') {
