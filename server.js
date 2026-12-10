@@ -97,9 +97,80 @@ function baseUrl(req) {
     return configured.replace(/\/$/, '');
 }
 
+const DEFAULT_NAV = [
+    ['الرئيسية', '/'], ['الدروس', '/lessons'], ['الامتحانات', '/exam'], ['أخطائي', '/mistakes'],
+    ['بنك الأسئلة', '/bank'], ['ورقة عمل', '/worksheet'], ['الخطة', '/plan'], ['واجب الصف', '/class'],
+    ['لوحة الشرف', '/honor'], ['ولي الأمر', '/parent'], ['التقرير', '/report'], ['الملفات', '/files'],
+    ['الإحصائيات', '/stats'], ['المجتمع', '/community']
+];
+
+const GRADE_LABELS = {
+    g1: 'الأول الابتدائي', g2: 'الثاني الابتدائي', g3: 'الثالث الابتدائي', g4: 'الرابع الابتدائي',
+    g5: 'الخامس الابتدائي', g6: 'السادس الابتدائي', g7: 'الأول المتوسط', g8: 'الثاني المتوسط',
+    g9: 'الثالث المتوسط', g10: 'الأول الثانوي', g11: 'الثاني الثانوي', g12: 'الثالث الثانوي'
+};
+
 function ensureState(st) {
     if (!Array.isArray(st.resets)) st.resets = [];
+    if (!st.ui || typeof st.ui !== 'object') st.ui = {};
+    if (!Array.isArray(st.ui.nav) || !st.ui.nav.length) {
+        st.ui.nav = DEFAULT_NAV.map(function (item, index) {
+            return { id: 'n' + (index + 1), label: item[0], route: item[1], visible: true, kind: 'link' };
+        });
+    }
+    if (!st.pages || typeof st.pages !== 'object') st.pages = {};
+    if (!Array.isArray(st.lessons)) st.lessons = [];
+    if (!Array.isArray(st.questions)) st.questions = [];
+    if (!Array.isArray(st.suggestions)) st.suggestions = [];
     return st;
+}
+
+function publicNav(st) {
+    return st.ui.nav.filter(function (item) { return item.visible !== false; }).map(function (item) {
+        return { id: item.id, label: item.label, route: item.route };
+    });
+}
+
+function buildLesson(st, lesson) {
+    const questions = st.questions.filter(function (q) { return q.lessonId === lesson.id; }).map(function (q) {
+        return { c: q.cat || lesson.title, q: q.q, a: q.a, w: q.w, why: q.why || '', id: 'q-' + q.id, lvl: 2 };
+    });
+    const cats = [];
+    questions.forEach(function (q) { if (cats.indexOf(q.c) < 0) cats.push(q.c); });
+    return {
+        slug: 'c-' + lesson.id, title: lesson.title, intro: lesson.intro || '',
+        questions: questions, grade: lesson.grade || 'g3', term: 1, unit: 1,
+        unitTitle: lesson.unitTitle || ('دروس مضافة من الأستاذ — ' + (GRADE_LABELS[lesson.grade] || '')),
+        track: 'curriculum', kind: 'درس مضاف', gamesUrl: lesson.gamesUrl || '',
+        cats: cats, videoQuery: lesson.videoQuery || lesson.title,
+        levels: { 1: 0, 2: questions.length, 3: 0 }
+    };
+}
+
+function customLessons(st) {
+    return st.lessons.map(function (lesson) { return buildLesson(st, lesson); })
+        .filter(function (lesson) { return lesson.questions.length > 0; });
+}
+
+function adminOverview(st) {
+    return {
+        nav: st.ui.nav,
+        pages: Object.keys(st.pages).map(function (id) { return { id: id, title: st.pages[id].title }; }),
+        lessons: st.lessons.map(function (lesson) {
+            return {
+                id: lesson.id, title: lesson.title, grade: lesson.grade, gradeLabel: GRADE_LABELS[lesson.grade] || '',
+                intro: lesson.intro || '', at: lesson.at,
+                questions: st.questions.filter(function (q) { return q.lessonId === lesson.id; }).length
+            };
+        }),
+        questions: st.questions.slice(-30).reverse(),
+        students: Object.values(st.users).filter(function (u) { return u.role === 'student'; }).map(function (u) {
+            const attempts = st.attempts.filter(function (a) { return a.userId === u.id; });
+            return { id: u.id, name: u.name, username: u.username, email: u.email || '', cls: u.cls || '', attempts: attempts.length, at: u.createdAt };
+        }),
+        suggestions: st.suggestions.slice(-50).reverse(),
+        grades: GRADE_LABELS
+    };
 }
 
 function slugName(text) {
@@ -195,7 +266,43 @@ async function handleApi(req, res, url) {
         return send(res, 200, { ok: true, username: account.username, name: account.name });
     }
 
+    if (route === '/ui') {
+        return send(res, 200, { nav: publicNav(st) });
+    }
+
+    if (route === '/content') {
+        return send(res, 200, { lessons: customLessons(st) });
+    }
+
+    if (route.indexOf('/page/') === 0 && method === 'GET') {
+        const pageId = route.replace('/page/', '');
+        const page = st.pages[pageId];
+        if (!page) return send(res, 404, { error: 'الصفحة غير موجودة' });
+        return send(res, 200, { id: pageId, title: page.title, body: page.body, at: page.at });
+    }
+
     const me = user(req);
+
+    if (route === '/suggestions' && method === 'POST') {
+        if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
+        const body = await readBody(req);
+        const text = normalize(body.text).slice(0, 600);
+        if (text.length < 5) return send(res, 400, { error: 'الاقتراح قصير جدًا' });
+        const item = { id: 's' + (st.seq++), userId: me.id, name: me.name, text: text, at: now(), status: 'new' };
+        st.suggestions.push(item);
+        if (st.suggestions.length > 500) st.suggestions = st.suggestions.slice(-500);
+        db.save();
+        return send(res, 200, { ok: true, suggestion: item });
+    }
+
+    if (route === '/suggestions' && method === 'GET') {
+        if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
+        return send(res, 200, {
+            mine: st.suggestions.filter(function (s) { return s.userId === me.id; }).slice(-20).reverse(),
+            approved: st.suggestions.filter(function (s) { return s.status === 'approved'; }).slice(-20).reverse()
+                .map(function (s) { return { text: s.text, at: s.at, name: s.name }; })
+        });
+    }
 
     if (route === '/me/email' && method === 'POST') {
         if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
@@ -373,6 +480,172 @@ async function handleApi(req, res, url) {
             }),
             mail: { configured: mailer.configured(), provider: mailer.providerName() }
         });
+    }
+
+    /* ---------- لوحة التحكم (للمعلم) ---------- */
+
+    if (route.indexOf('/admin/') === 0 && me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+
+    if (route === '/admin/overview' && method === 'GET') {
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/nav' && method === 'POST') {
+        const body = await readBody(req);
+        const label = normalize(body.label).slice(0, 40);
+        if (label.length < 2) return send(res, 400, { error: 'اكتب اسم التبويب' });
+        const id = 'n' + (st.seq++);
+        let routeValue = normalize(body.route || '');
+        if (body.kind === 'page' || !routeValue) {
+            const pageId = 'p' + (st.seq++);
+            st.pages[pageId] = { title: normalize(body.pageTitle || label), body: String(body.pageBody || '').slice(0, 8000), at: now() };
+            routeValue = '/page/' + pageId;
+        }
+        st.ui.nav.push({ id: id, label: label, route: routeValue, visible: true, kind: body.kind === 'page' ? 'page' : 'link' });
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/nav/update' && method === 'POST') {
+        const body = await readBody(req);
+        const item = st.ui.nav.find(function (n) { return n.id === body.id; });
+        if (!item) return send(res, 404, { error: 'التبويب غير موجود' });
+        if (body.label) item.label = normalize(body.label).slice(0, 40);
+        if (typeof body.visible === 'boolean') item.visible = body.visible;
+        if (body.pageBody !== undefined && item.route.indexOf('/page/') === 0) {
+            const pageId = item.route.replace('/page/', '');
+            if (!st.pages[pageId]) st.pages[pageId] = { title: item.label, body: '', at: now() };
+            st.pages[pageId].body = String(body.pageBody).slice(0, 8000);
+            if (body.pageTitle) st.pages[pageId].title = normalize(body.pageTitle).slice(0, 80);
+        }
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/nav/move' && method === 'POST') {
+        const body = await readBody(req);
+        const index = st.ui.nav.findIndex(function (n) { return n.id === body.id; });
+        if (index < 0) return send(res, 404, { error: 'التبويب غير موجود' });
+        const target = body.dir === 'up' ? index - 1 : index + 1;
+        if (target < 0 || target >= st.ui.nav.length) return send(res, 200, adminOverview(st));
+        const moved = st.ui.nav.splice(index, 1)[0];
+        st.ui.nav.splice(target, 0, moved);
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/nav/delete' && method === 'POST') {
+        const body = await readBody(req);
+        const item = st.ui.nav.find(function (n) { return n.id === body.id; });
+        if (item && item.route.indexOf('/page/') === 0) delete st.pages[item.route.replace('/page/', '')];
+        st.ui.nav = st.ui.nav.filter(function (n) { return n.id !== body.id; });
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/lesson' && method === 'POST') {
+        const body = await readBody(req);
+        const title = normalize(body.title).slice(0, 120);
+        if (title.length < 3) return send(res, 400, { error: 'اكتب عنوان الدرس' });
+        const grade = GRADE_LABELS[body.grade] ? body.grade : 'g3';
+        const lesson = {
+            id: 'l' + (st.seq++), title: title, grade: grade,
+            unitTitle: normalize(body.unitTitle).slice(0, 120),
+            intro: String(body.intro || '').slice(0, 1200),
+            videoQuery: normalize(body.video || '').slice(0, 200),
+            at: now()
+        };
+        st.lessons.push(lesson);
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/lesson/delete' && method === 'POST') {
+        const body = await readBody(req);
+        st.lessons = st.lessons.filter(function (l) { return l.id !== body.id; });
+        st.questions = st.questions.filter(function (q) { return q.lessonId !== body.id; });
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/question' && method === 'POST') {
+        const body = await readBody(req);
+        const lesson = st.lessons.find(function (l) { return l.id === body.lessonId; });
+        if (!lesson) return send(res, 404, { error: 'اختر الدرس أولًا' });
+        const q = normalize(body.q).slice(0, 400);
+        const correct = normalize(body.a).slice(0, 300);
+        const wrongs = (Array.isArray(body.w) ? body.w : []).map(function (w) { return normalize(w).slice(0, 300); })
+            .filter(function (w) { return w.length > 0; });
+        if (q.length < 4) return send(res, 400, { error: 'اكتب نص السؤال' });
+        if (!correct) return send(res, 400, { error: 'اكتب الإجابة الصحيحة' });
+        if (wrongs.length < 2) return send(res, 400, { error: 'اكتب اختيارين خاطئين على الأقل' });
+        const item = {
+            id: 'q' + (st.seq++), lessonId: lesson.id, q: q, a: correct, w: wrongs.slice(0, 4),
+            why: String(body.why || '').slice(0, 600), cat: normalize(body.cat || lesson.title).slice(0, 60), at: now()
+        };
+        st.questions.push(item);
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/question/delete' && method === 'POST') {
+        const body = await readBody(req);
+        st.questions = st.questions.filter(function (q) { return q.id !== body.id; });
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/student' && method === 'POST') {
+        const body = await readBody(req);
+        const name = normalize(body.name).slice(0, 60);
+        const password = String(body.password || '');
+        if (name.length < 3) return send(res, 400, { error: 'اكتب اسم الطالب' });
+        if (password.length < 6) return send(res, 400, { error: 'كلمة المرور أقل من ٦ أحرف' });
+        const username = normalize(body.username || '').toLowerCase() || slugName(name);
+        if (Object.values(st.users).some(function (u) { return u.username === username; })) {
+            return send(res, 409, { error: 'اسم المستخدم مستخدم بالفعل' });
+        }
+        st.users['u' + st.seq] = {
+            id: 'u' + (st.seq++), name: name, username: username, email: '', pass: hash(password),
+            role: 'student', cls: normalize(body.cls || '').slice(0, 30), credits: 0, createdAt: now()
+        };
+        db.save();
+        return send(res, 200, Object.assign({ created: { username: username, password: password } }, adminOverview(st)));
+    }
+
+    if (route === '/admin/student/password' && method === 'POST') {
+        const body = await readBody(req);
+        const account = st.users[body.id];
+        if (!account) return send(res, 404, { error: 'الطالب غير موجود' });
+        const password = String(body.password || '');
+        if (password.length < 6) return send(res, 400, { error: 'كلمة المرور أقل من ٦ أحرف' });
+        account.pass = hash(password);
+        Object.keys(st.sessions).forEach(function (key) { if (st.sessions[key].userId === account.id) delete st.sessions[key]; });
+        db.save();
+        return send(res, 200, { ok: true, username: account.username, password: password });
+    }
+
+    if (route === '/admin/student/delete' && method === 'POST') {
+        const body = await readBody(req);
+        const account = st.users[body.id];
+        if (!account || account.role === 'teacher') return send(res, 400, { error: 'لا يمكن حذف هذا الحساب' });
+        delete st.users[account.id];
+        st.attempts = st.attempts.filter(function (a) { return a.userId !== account.id; });
+        Object.keys(st.mistakes).forEach(function (key) { if (st.mistakes[key].userId === account.id) delete st.mistakes[key]; });
+        st.submissions = st.submissions.filter(function (s) { return s.userId !== account.id; });
+        Object.keys(st.sessions).forEach(function (key) { if (st.sessions[key].userId === account.id) delete st.sessions[key]; });
+        db.save();
+        return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/suggestion' && method === 'POST') {
+        const body = await readBody(req);
+        const item = st.suggestions.find(function (s) { return s.id === body.id; });
+        if (!item) return send(res, 404, { error: 'الاقتراح غير موجود' });
+        item.status = body.status === 'approved' ? 'approved' : body.status === 'rejected' ? 'rejected' : 'new';
+        item.reviewedAt = now();
+        db.save();
+        return send(res, 200, adminOverview(st));
     }
 
     if (route === '/wallet' && method === 'GET') {

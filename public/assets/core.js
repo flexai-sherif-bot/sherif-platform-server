@@ -202,6 +202,20 @@ function gradePicker(current, act) {
     return '<p class="group-label">المرحلة</p>' + stageChips + '<p class="group-label">الصف</p>' + gradeChips;
 }
 
+function mergeRemoteContent() {
+    var timeout = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 2500); });
+    var request = fetch('/api/content', { cache: 'no-store' }).then(function (response) {
+        return response.ok ? response.json() : null;
+    }).catch(function () { return null; });
+    return Promise.race([request, timeout]).then(function (extra) {
+        if (!extra || !Array.isArray(extra.lessons)) return;
+        extra.lessons.forEach(function (lesson) {
+            var exists = DATA.lessons.some(function (item) { return item.slug === lesson.slug; });
+            if (!exists) DATA.lessons.push(lesson);
+        });
+    });
+}
+
 function buildUnits() {
     var map = {};
     var list = [];
@@ -215,7 +229,10 @@ function buildUnits() {
         map[key].lessons.push(lesson);
     });
     var order = ['g3-1-1', 'g3-1-2', 'g3-1-3', 'g3-1-4', 'g3-2-5', 'g4-1-1', 'nafs'];
-    list.sort(function (a, b) { return order.indexOf(a.key) - order.indexOf(b.key); });
+    list.sort(function (a, b) {
+        var ai = order.indexOf(a.key); var bi = order.indexOf(b.key);
+        return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+    });
     UNITS = list;
 }
 
@@ -345,6 +362,7 @@ function parseRoute(raw) {
     if (parts[0] === 'join' && parts[1]) return { route: '/join', params: { code: parts[1] } };
     if (parts[0] === 'parent') return { route: '/parent', params: { code: parts[1] || '', query: query } };
     if (parts[0] === 'reset') return { route: '/reset', params: { token: query.token || '', query: query } };
+    if (parts[0] === 'page' && parts[1]) return { route: '/page', params: { id: parts[1], query: query } };
     return { route: '/' + parts[0], params: { query: query } };
 }
 
@@ -398,6 +416,8 @@ function go(route) {
 function boot() {
     fetch('assets/data.json').then(function (response) { return response.json(); }).then(function (data) {
         DATA = data;
+        return mergeRemoteContent();
+    }).then(function () {
         buildUnits();
         S.student = store('sf.student', '');
         S.stats = store('sf.stats', { attempts: [], asked: 0, correct: 0 });
