@@ -290,7 +290,8 @@ function adminHomework() {
                 return '<div class="table-row"><span>' + esc(item.title) + '</span><span>' + esc(item.cls || '—') + '</span>' +
                     '<span>' + esc(item.due || '—') + '</span><span dir="ltr">' + esc(item.code.slice(0, 12)) + '…</span>' +
                     '<span class="actions"><button type="button" class="btn btn-2 btn-sm" data-act="admin-hw-copy" data-value="' + esc(item.code) + '">انسخ الكود</button>' +
-                    '<button type="button" class="btn btn-3 btn-sm" data-act="admin-hw-copy" data-value="' + esc(link) + '">انسخ اللينك</button></span></div>';
+                    '<button type="button" class="btn btn-3 btn-sm" data-act="admin-hw-copy" data-value="' + esc(link) + '">انسخ اللينك</button>' +
+                    '<button type="button" class="btn btn-3 btn-sm" data-act="admin-hw-del" data-value="' + esc(item.id) + '">حذف</button></span></div>';
             }).join('') + '</div>'
             : '<p class="caption">لا توجد واجبات على السيرفر بعد.</p>');
     return out;
@@ -636,6 +637,13 @@ document.addEventListener('click', function (event) {
         var hwCode = encodeCode({ t: 'h', c: hwCls, s: 'lesson', k: hwSlug, n: hwCount, l: 0, d: hwDue, m: hwMode, sd: Date.now() % 100000 });
         adminApi('/assignments', { title: hwTitle, cls: hwCls, code: hwCode, count: hwCount, due: hwDue }).then(function () {
             ADMIN.notice = 'تم إنشاء الواجب. الكود واللينك في القائمة.';
+            return adminApi('/assignments');
+        }).then(function (data) { ADMIN.homework = data.assignments || []; ADMIN.error = ''; render(); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-hw-del') {
+        adminApi('/assignments/' + encodeURIComponent(value), { method: 'DELETE' }).then(function () {
+            ADMIN.notice = 'تم حذف الواجب.';
             return adminApi('/assignments');
         }).then(function (data) { ADMIN.homework = data.assignments || []; ADMIN.error = ''; render(); }).catch(adminFail);
         return;

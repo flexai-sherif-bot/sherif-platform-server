@@ -506,6 +506,16 @@ async function handleApi(req, res, url) {
         return send(res, 200, { assignment: item });
     }
 
+    if (route.indexOf('/assignments/') === 0 && method === 'DELETE') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const target = route.slice('/assignments/'.length);
+        const before = st.assignments.length;
+        st.assignments = st.assignments.filter(function (a) { return !(a.id === target && a.ownerId === me.id); });
+        if (st.assignments.length === before) return send(res, 404, { error: 'الواجب غير موجود' });
+        db.save();
+        return send(res, 200, { ok: true });
+    }
+
     if (route === '/submissions' && method === 'POST') {
         const body = await readBody(req);
         const submission = {
