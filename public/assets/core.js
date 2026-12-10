@@ -390,7 +390,8 @@ function render() {
     var parsed = parseRoute(currentRoute());
     S.route = parsed.route;
     S.params = parsed.params;
-    S.query = parsed.params.query || {};
+    S.routeQuery = parsed.params.query || {};
+    if (typeof S.query !== 'string') S.query = '';
     if (S.route === '/join' && parsed.params.code) S.join = decodeCode(parsed.params.code);
     if (S.route === '/parent' && parsed.params.code) S.parentCode = parsed.params.code;
     var view = document.getElementById('view');

@@ -457,7 +457,7 @@ document.addEventListener('click', function (event) {
 /* ---------- استعادة كلمة السر ---------- */
 
 function viewReset() {
-    var token = (S.params && S.params.token) || (S.query && S.query.token) || '';
+    var token = (S.params && S.params.token) || (S.routeQuery && S.routeQuery.token) || '';
     if (!token) {
         return group('استعادة كلمة السر', 'الرابط غير صالح',
             '<p>الرابط ناقص أو غير صحيح. اطلب رابطًا جديدًا من صفحة الحساب.</p><a class="btn" href="#/account">اطلب رابطًا جديدًا</a>');

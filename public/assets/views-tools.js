@@ -3,7 +3,7 @@
 /* بنك الأسئلة، ورقة العمل، أخطائي */
 
 function bankResults() {
-    var term = S.query.trim();
+    var term = String(S.query == null ? '' : S.query).trim();
     return DATA.lessons.reduce(function (all, lesson) {
         var inGrade = S.grade === 'all' ? true : (S.grade === 'nafs' ? lesson.track === 'nafs' : lesson.grade === S.grade && lesson.track === 'curriculum');
         if (!inGrade) return all;
