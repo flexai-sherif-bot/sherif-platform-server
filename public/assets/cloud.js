@@ -337,7 +337,7 @@ document.addEventListener('click', function (event) {
         if (pass1 !== pass2) { CLOUD.error = 'كلمتا السر غير متطابقتين'; render(); return; }
         target.textContent = 'جارٍ الحفظ…';
         cloudApi('/auth/reset', { method: 'POST', body: { token: value, password: pass1 } }).then(function (data) {
-            CLOUD.resetDone = true; CLOUD.notice = 'تم تغيير كلمة السر للحساب ' + data.username + '.';
+            CLOUD.resetDone = true; CLOUD.mode = 'login'; CLOUD.notice = 'تم تغيير كلمة السر للحساب ' + data.username + '. سجّل الدخول بالكلمة الجديدة.';
             render();
         }).catch(function (error) { CLOUD.error = error.message; render(); });
         return;
@@ -349,7 +349,7 @@ document.addEventListener('click', function (event) {
         }).catch(function (error) { CLOUD.notice = 'تعذر الحفظ: ' + error.message; render(); });
         return;
     }
-    if (act === 'cloud-logout') { cloudSetUser('', null); CLOUD.teacher = null; CLOUD.wallet = null; CLOUD.postsLoaded = false; CLOUD.notice = ''; render(); return; }
+    if (act === 'cloud-logout') { cloudSetUser('', null); CLOUD.teacher = null; CLOUD.wallet = null; CLOUD.postsLoaded = false; CLOUD.notice = ''; CLOUD.mode = 'login'; CLOUD.resetDone = false; render(); return; }
     if (act === 'cloud-pull') { cloudPull().then(function () { CLOUD.notice = 'تم سحب تقدمك من السيرفر.'; render(); }); return; }
     if (act === 'cloud-push-local') {
         var pending = (S.stats.attempts || []).slice(-20);
