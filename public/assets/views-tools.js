@@ -37,11 +37,10 @@ function viewBank() {
         '<p>ابحث بكلمة من السؤال أو الإجابة، أو صفِّ بالصف والمستوى، ثم اضغط على السؤال لعرض إجابته.</p>' +
         '<label class="field"><span>ابحث في الأسئلة</span><input id="q" type="text" value="' + esc(S.query) + '" placeholder="اكتب كلمة"></label>' +
         chips([
-            { value: 'all', label: 'الكل' },
-            { value: 'g3', label: 'الثالث' },
-            { value: 'g4', label: 'الرابع' },
+            { value: 'all', label: 'كل الصفوف' },
             { value: 'nafs', label: 'نافس' }
         ], S.grade, 'bank-grade') +
+        gradePicker(S.grade === 'all' || S.grade === 'nafs' ? 'g3' : S.grade, 'bank-grade') +
         chips([
             { value: '0', label: 'كل المستويات' },
             { value: '1', label: 'سهل' },
@@ -74,7 +73,7 @@ function worksheetSet() {
     });
     var seed = 2026 + ws.count + Number(ws.lvl) + questions.length;
     var picked = shuffleWith(questions, seededRandom(seed)).slice(0, Math.min(ws.count, questions.length));
-    return { questions: picked, label: lessons.length === 1 ? shortTitle(lessons[0].title) : (ws.scope === 'nafs' ? 'أسئلة نافس' : 'منهج ' + (ws.grade === 'g3' ? 'الثالث' : 'الرابع')) };
+    return { questions: picked, label: lessons.length === 1 ? shortTitle(lessons[0].title) : (ws.scope === 'nafs' ? 'أسئلة نافس' : 'منهج ' + gradeLabel(ws.grade)) };
 }
 
 function viewWorksheet() {
@@ -97,7 +96,7 @@ function viewWorksheet() {
         }), ws.slug) + '</label>';
     }
     if (ws.scope === 'grade') {
-        controls += chips([{ value: 'g3', label: 'الثالث' }, { value: 'g4', label: 'الرابع' }], ws.grade, 'ws-grade');
+        controls += gradePicker(ws.grade, 'ws-grade');
     }
     controls += '<p class="group-label">المستوى</p>' + chips([
         { value: '0', label: 'مختلط' },
@@ -111,7 +110,7 @@ function viewWorksheet() {
         '<div class="actions"><button type="button" class="btn" data-act="print">اطبع الورقة</button></div>';
 
     var sheet = '<div class="sheet paper" id="worksheet">' +
-        '<div class="paper-head"><div><p class="paper-school">مدرسة ابن رشد — لغتي الجميلة</p>' +
+        '<div class="paper-head"><div><p class="paper-school">مدرسة ابن رشد — منصة أ/ شريف الدمرداش</p>' +
         '<h2 class="sheet-title">ورقة عمل</h2><p class="sheet-meta">' + esc(set.label) + '</p></div>' +
         '<div class="paper-fields"><p>الاسم: ..................................</p><p>الصف: ................  التاريخ: ................</p></div></div>' +
         set.questions.map(function (q, index) {

@@ -32,7 +32,7 @@ function viewParent() {
         var percent = pct(payload.c, payload.q);
         var attempts = payload.a || [];
         var sheet = '<div class="sheet" id="parent-sheet">' +
-            '<div class="paper-head"><div><p class="paper-school">مدرسة ابن رشد — لغتي الجميلة، أ/ شريف الدمرداش</p>' +
+            '<div class="paper-head"><div><p class="paper-school">مدرسة ابن رشد — منصة أ/ شريف الدمرداش</p>' +
             '<h2 class="sheet-title">تقرير الطالب لولي الأمر</h2>' +
             '<p class="sheet-meta">' + esc(payload.n) + '، ' + esc(fmtDate(payload.d)) + '</p></div></div>' +
             facts([
@@ -93,7 +93,7 @@ function classFormState() {
     if (!S.classForm) {
         S.classForm = {
             cls: 'الصف', scope: 'lesson', slug: S.pickLesson || DATA.lessons[0].slug, unitKey: S.unitKey,
-            count: 10, lvl: 0, mode: 'test', due: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString().slice(0, 10),
+            count: 10, lvl: 0, mode: 'test', grade: 'g3', due: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString().slice(0, 10),
             seed: Math.floor(Math.random() * 900000) + 100000
         };
     }
@@ -113,7 +113,13 @@ function viewClass() {
         ], f.scope, 'cls-scope'));
 
     if (f.scope === 'lesson') {
-        out += '<label class="field"><span>الدرس</span>' + selectField('cls-lesson', DATA.lessons.map(function (lesson) {
+        var classLessons = DATA.lessons.filter(function (lesson) {
+            return f.scope === 'nafs' ? lesson.track === 'nafs' : (lesson.track === 'curriculum' && lesson.grade === (f.grade || 'g3'));
+        });
+        if (!classLessons.length) classLessons = DATA.lessons;
+        if (!classLessons.some(function (lesson) { return lesson.slug === f.slug; })) f.slug = classLessons[0].slug;
+        out += gradePicker(f.grade || 'g3', 'cls-grade');
+        out += '<label class="field"><span>الدرس</span>' + selectField('cls-lesson', classLessons.map(function (lesson) {
             return { value: lesson.slug, label: shortTitle(lesson.title) + ' (' + lesson.questions.length + ')' };
         }), f.slug) + '</label>';
     }

@@ -72,7 +72,7 @@ var FOLDERS = [
 function viewFiles() {
     return group('الملفات', 'مكتبة الأستاذ', '<p>مجلدات المحتوى والعروض التفاعلية على درايف.</p>' + fileRows(FOLDERS) +
         callout('الفتح يحتاج حساب جوجل مصرحًا له', 'مجلدات درايف خاصة بحساب الأستاذ. لو فتحتها بحساب آخر فقد لا تظهر.')) +
-        group('صفحة الألعاب', 'ألعاب لغتي الجميلة',
+        group('صفحة الألعاب', 'ألعاب الدروس',
             '<p>كل درس له صفحة ألعاب فيها أسئلته كاملة. المنصة هنا للتدريب والمتابعة، وصفحة الألعاب للعب.</p>' +
             fileRows(DATA.lessons.slice(0, 6).map(function (lesson) {
                 return { name: shortTitle(lesson.title), note: num(lesson.questions.length) + ' سؤالًا', href: lesson.gamesUrl, action: 'افتح اللعبة' };

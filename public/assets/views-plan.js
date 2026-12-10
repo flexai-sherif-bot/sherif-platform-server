@@ -109,7 +109,7 @@ function viewReport() {
         ]));
 
     var sheet = '<div class="sheet" id="report-sheet">' +
-        '<div class="paper-head"><div><p class="paper-school">مدرسة ابن رشد — لغتي الجميلة، أ/ شريف الدمرداش</p>' +
+        '<div class="paper-head"><div><p class="paper-school">مدرسة ابن رشد — منصة أ/ شريف الدمرداش</p>' +
         '<h2 class="sheet-title">تقرير أسبوعي</h2>' +
         '<p class="sheet-meta">الطالب: ' + esc(S.student || '—') + '، آخر سبعة أيام، ' + esc(fmtDay(Date.now())) + '</p></div>' +
         '<div class="paper-fields"><p>الصف: ................</p><p>المعلم: أ/ شريف الدمرداش</p></div></div>' +

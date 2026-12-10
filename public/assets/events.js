@@ -124,6 +124,7 @@ function onClick(event) {
     else if (act === 'copy-parent') { copyText(document.getElementById('parent-code').value, target); }
     else if (act === 'copy-parent-link') { copyText(location.origin + location.pathname + '#/parent/' + document.getElementById('parent-code').value, target); }
     else if (act === 'cls-scope') { S.classForm.scope = value; render(); }
+    else if (act === 'cls-grade') { S.classForm.grade = value; render(); }
     else if (act === 'cls-lesson') { S.classForm.slug = slug; render(); }
     else if (act === 'cls-unit') { S.classForm.unitKey = value; render(); }
     else if (act === 'cls-mode') { S.classForm.mode = value; render(); }

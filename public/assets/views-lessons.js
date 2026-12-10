@@ -7,8 +7,8 @@ function viewHome() {
     var last = attempts.length ? attempts[attempts.length - 1] : null;
     var hero = '<div class="hero"><div class="hero-figure"><img src="assets/portrait.webp" alt="صورة الأستاذ شريف الدمرداش"></div>' +
         '<div class="hero-text"><p class="kicker">منصة تعليمية</p><h1 class="hero-name">أ/ شريف الدمرداش</h1>' +
-        '<p class="hero-sub">لغتي الجميلة، الثالث والرابع الابتدائي</p>' +
-        '<p class="hero-line">اختر درسك، احضر المحاضرة، تدرّب، وامتحن نفسك، وتابع تقدمك خطوة بخطوة.</p></div></div>';
+        '<p class="hero-sub">منصة تعليمية لكل الصفوف والمراحل</p>' +
+        '<p class="hero-line">اختر صفك ومرحلتك، احضر المحاضرة، تدرّب، وامتحن نفسك، وتابع تقدمك خطوة بخطوة.</p></div></div>';
 
     var entry = group('الدخول', '', '<p>اكتب اسمك لتبدأ. المنصة تحفظ تقدمك على هذا الجهاز، وتقدر تنقل تقريرك لولي أمرك بكود.</p>' +
         '<label class="field"><span>اسمك</span><input id="name" type="text" value="' + esc(S.student) + '" placeholder="اكتب اسمك"></label>' +
@@ -47,18 +47,22 @@ function viewHome() {
 
 function viewCourses() {
     var out = group('الصفوف والمقررات', '', '<p>كل صف مقسوم إلى فصول دراسية، ثم وحدات، ثم دروس. افتح الدرس لتحضر المحاضرة أو تبدأ التدريب.</p>');
-    ['g3', 'g4'].forEach(function (grade) {
-        var label = grade === 'g3' ? 'الثالث الابتدائي' : 'الرابع الابتدائي';
-        var inner = '';
-        [1, 2].forEach(function (term) {
-            var units = UNITS.filter(function (unit) { return unit.grade === grade && unit.term === term && unit.track === 'curriculum'; });
-            if (!units.length) return;
-            inner += '<p class="group-label">الفصل الدراسي ' + (term === 1 ? 'الأول' : 'الثاني') + '</p>' +
-                rows(units.map(function (unit) {
-                    return { name: unit.title, detail: unit.lessons.length + ' دروس، ' + countOf(unit) + ' سؤالًا', value: 'الوحدة ' + num(unit.unit) };
-                }));
+    STAGES.forEach(function (stage) {
+        var stageInner = '';
+        GRADES.filter(function (g) { return g.stage === stage.value; }).forEach(function (grade) {
+            var units = UNITS.filter(function (unit) { return unit.grade === grade.code && unit.track === 'curriculum'; });
+            var inner = '';
+            [1, 2].forEach(function (term) {
+                var termUnits = units.filter(function (unit) { return unit.term === term; });
+                if (!termUnits.length) return;
+                inner += '<p class="group-label">الفصل الدراسي ' + (term === 1 ? 'الأول' : 'الثاني') + '</p>' +
+                    rows(termUnits.map(function (unit) {
+                        return { name: unit.title, detail: unit.lessons.length + ' دروس، ' + countOf(unit) + ' سؤالًا', value: 'الوحدة ' + num(unit.unit) };
+                    }));
+            });
+            stageInner += group(grade.label, '', inner || '<p class="caption">لا يوجد محتوى لهذا الصف بعد، ويُضاف تباعًا.</p>');
         });
-        out += group('صف', label, inner);
+        out += group('مرحلة', stage.label, stageInner);
     });
     var nafs = UNITS.filter(function (unit) { return unit.track === 'nafs'; })[0];
     out += group('اختبارات نافس', 'نافس، ثالث ابتدائي', rows(nafs.lessons.map(function (lesson) {
@@ -69,16 +73,14 @@ function viewCourses() {
 }
 
 function viewLessons() {
-    var out = group('الدروس', '', chips([
-        { value: 'g3', label: 'الثالث' },
-        { value: 'g4', label: 'الرابع' },
-        { value: 'nafs', label: 'نافس' }
-    ], S.grade, 'grade') +
+    var out = group('الدروس', '', gradePicker(S.grade === 'nafs' ? 'g3' : S.grade, 'grade') +
+        chips([{ value: 'nafs', label: 'نافس، ثالث ابتدائي' }], S.grade === 'nafs' ? 'nafs' : '', 'grade') +
         '<p class="caption">كل درس فيه محاضرة مقسّمة: امتحان افتتاحي، ثم شرح كل فكرة بأمثلتها، ثم تطبيق بعد كل فكرة، ثم واجب.</p>');
 
     var units = UNITS.filter(function (unit) {
         return S.grade === 'nafs' ? unit.track === 'nafs' : unit.grade === S.grade && unit.track === 'curriculum';
     });
+    if (!units.length) out += callout('لا يوجد محتوى لهذا الصف بعد', 'المحتوى يُضاف تدريجيًا لكل الصفوف والمراحل. اختر صفًا آخر الآن.');
     units.forEach(function (unit) {
         var inner = '<div class="lesson-list">' + unit.lessons.map(function (lesson) {
             return '<div class="lesson-row"><div class="lesson-main"><p class="lesson-title">' + esc(lesson.title) + '</p>' +
@@ -257,13 +259,23 @@ function viewExam() {
             { value: '3', label: 'صعب' }
         ], String(S.lvl), 'lvl'));
 
+    if (S.scope === 'lesson' || S.scope === 'unit') out += gradePicker(S.grade === 'nafs' ? 'g3' : S.grade, 'grade');
     if (S.scope === 'lesson') {
-        out += '<label class="field"><span>الدرس</span>' + selectField('pick-lesson', DATA.lessons.map(function (lesson) {
+        var gradeLessons = DATA.lessons.filter(function (lesson) {
+            return S.grade === 'nafs' ? lesson.track === 'nafs' : (lesson.track === 'curriculum' && lesson.grade === S.grade);
+        });
+        if (!gradeLessons.length) gradeLessons = DATA.lessons;
+        if (!gradeLessons.some(function (lesson) { return lesson.slug === S.pickLesson; })) S.pickLesson = gradeLessons[0].slug;
+        out += '<label class="field"><span>الدرس</span>' + selectField('pick-lesson', gradeLessons.map(function (lesson) {
             return { value: lesson.slug, label: shortTitle(lesson.title) + ' (' + lesson.questions.length + ')' };
         }), S.pickLesson) + '</label>';
     }
     if (S.scope === 'unit') {
-        out += chips(UNITS.map(function (unit) { return { value: unit.key, label: unit.title }; }), S.unitKey || UNITS[0].key, 'unit');
+        var gradeUnits = UNITS.filter(function (unit) {
+            return S.grade === 'nafs' ? unit.track === 'nafs' : (unit.track === 'curriculum' && unit.grade === S.grade);
+        });
+        if (!gradeUnits.length) gradeUnits = UNITS;
+        out += chips(gradeUnits.map(function (unit) { return { value: unit.key, label: unit.title }; }), S.unitKey || gradeUnits[0].key, 'unit');
     }
     out += '<p class="group-label">عدد الأسئلة</p>' + chips([
         { value: '10', label: '١٠' },

@@ -152,6 +152,56 @@ function shuffle(items) { return shuffleWith(items, Math.random); }
 
 /* ---------- بناء الوحدات ---------- */
 
+var GRADES = [
+    { code: 'g1', label: 'الأول الابتدائي', short: 'الأول', stage: 'primary' },
+    { code: 'g2', label: 'الثاني الابتدائي', short: 'الثاني', stage: 'primary' },
+    { code: 'g3', label: 'الثالث الابتدائي', short: 'الثالث', stage: 'primary' },
+    { code: 'g4', label: 'الرابع الابتدائي', short: 'الرابع', stage: 'primary' },
+    { code: 'g5', label: 'الخامس الابتدائي', short: 'الخامس', stage: 'primary' },
+    { code: 'g6', label: 'السادس الابتدائي', short: 'السادس', stage: 'primary' },
+    { code: 'g7', label: 'الأول المتوسط', short: 'الأول متوسط', stage: 'middle' },
+    { code: 'g8', label: 'الثاني المتوسط', short: 'الثاني متوسط', stage: 'middle' },
+    { code: 'g9', label: 'الثالث المتوسط', short: 'الثالث متوسط', stage: 'middle' },
+    { code: 'g10', label: 'الأول الثانوي', short: 'الأول ثانوي', stage: 'high' },
+    { code: 'g11', label: 'الثاني الثانوي', short: 'الثاني ثانوي', stage: 'high' },
+    { code: 'g12', label: 'الثالث الثانوي', short: 'الثالث ثانوي', stage: 'high' }
+];
+
+var STAGES = [
+    { value: 'primary', label: 'الابتدائي' },
+    { value: 'middle', label: 'المتوسط' },
+    { value: 'high', label: 'الثانوي' }
+];
+
+function gradeInfo(code) {
+    return GRADES.filter(function (g) { return g.code === code; })[0] || null;
+}
+
+function gradeLabel(code) {
+    var info = gradeInfo(code);
+    return info ? info.label : '';
+}
+
+function stageFirst(stage) {
+    var first = GRADES.filter(function (g) { return g.stage === stage; })[0];
+    return first ? first.code : 'g1';
+}
+
+function lessonsInGrade(code) {
+    return DATA.lessons.filter(function (lesson) { return lesson.track !== 'nafs' && lesson.grade === code; });
+}
+
+function gradePicker(current, act) {
+    var info = gradeInfo(current) || gradeInfo('g3');
+    var stageChips = chips(STAGES.map(function (stage) {
+        return { value: stageFirst(stage.value), label: stage.label };
+    }), stageFirst(info.stage), act);
+    var gradeChips = chips(GRADES.filter(function (g) { return g.stage === info.stage; }).map(function (g) {
+        return { value: g.code, label: g.short };
+    }), info.code, act);
+    return '<p class="group-label">المرحلة</p>' + stageChips + '<p class="group-label">الصف</p>' + gradeChips;
+}
+
 function buildUnits() {
     var map = {};
     var list = [];
