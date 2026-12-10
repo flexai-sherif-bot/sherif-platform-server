@@ -343,6 +343,20 @@ async function handleApi(req, res, url) {
         });
     }
 
+    if (route === '/me/center' && method === 'GET') {
+        if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
+        const group = st.groups.find(function (g) { return g.id === me.group; }) || null;
+        const payments = st.payments.filter(function (pay) { return pay.userId === me.id; }).slice(-12).reverse();
+        const sessions = st.attendance.filter(function (a) { return group && a.groupId === group.id; }).slice(-10).reverse()
+            .map(function (a) {
+                return { date: a.date, present: (a.present || []).indexOf(me.id) >= 0 };
+            });
+        return send(res, 200, {
+            group: group ? { name: group.name, schedule: group.schedule || '', fee: group.fee || 0, grade: GRADE_LABELS[group.grade] || '' } : null,
+            payments: payments, sessions: sessions
+        });
+    }
+
     if (route === '/me/email' && method === 'POST') {
         if (!me) return send(res, 401, { error: 'سجّل الدخول أولًا' });
         const body = await readBody(req);
@@ -891,6 +905,27 @@ async function handleApi(req, res, url) {
         if (st.attendance.length > 2000) st.attendance = st.attendance.slice(-2000);
         db.save();
         return send(res, 200, adminOverview(st));
+    }
+
+    if (route === '/admin/statement' && method === 'GET') {
+        const month = (url.searchParams.get('month') || new Date().toISOString().slice(0, 7)).slice(0, 7);
+        if (!/^\d{4}-\d{2}$/.test(month)) return send(res, 400, { error: 'الشهر بصيغة 2026-12' });
+        const students = Object.values(st.users).filter(function (u) { return u.role === 'student'; });
+        const rowsData = students.map(function (u) {
+            const group = st.groups.find(function (g) { return g.id === u.group; }) || null;
+            const paid = st.payments.filter(function (pay) { return pay.userId === u.id && pay.month === month; });
+            const amount = paid.reduce(function (sum, pay) { return sum + (Number(pay.amount) || 0); }, 0);
+            return {
+                id: u.id, name: u.name, cls: u.cls || '', group: group ? group.name : 'بدون مجموعة',
+                fee: group ? (group.fee || 0) : 0, paid: paid.length > 0, amount: amount
+            };
+        });
+        const expected = rowsData.reduce(function (sum, r) { return sum + (r.fee || 0); }, 0);
+        const collected = rowsData.reduce(function (sum, r) { return sum + r.amount; }, 0);
+        return send(res, 200, {
+            month: month, rows: rowsData,
+            totals: { students: rowsData.length, paid: rowsData.filter(function (r) { return r.paid; }).length, expected: expected, collected: collected }
+        });
     }
 
     if (route === '/admin/payment' && method === 'POST') {

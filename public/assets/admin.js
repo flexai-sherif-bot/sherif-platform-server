@@ -328,6 +328,22 @@ function adminCenter() {
             }).join('') + '</div>'
             : '<p class="caption">لا توجد مدفوعات مسجلة.</p>');
 
+    out += group('كشف الشهر', 'كشف مدفوعات شهري',
+        '<label class="field"><span>الشهر</span><select id="adm-st-month">' + months.map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + '</option>'; }).join('') + '</select></label>' +
+        '<div class="actions"><button type="button" class="btn btn-2" data-act="admin-statement">اعرض الكشف</button>' +
+        '<button type="button" class="btn btn-3" data-act="admin-print">اطبع</button></div>' +
+        (ADMIN.statement ? facts([
+            { label: 'الشهر', value: ADMIN.statement.month },
+            { label: 'الطلاب', value: num(ADMIN.statement.totals.students) },
+            { label: 'دفعوا', value: num(ADMIN.statement.totals.paid) },
+            { label: 'المتوقع', value: num(ADMIN.statement.totals.expected) + ' ر.س' },
+            { label: 'المحصّل', value: num(ADMIN.statement.totals.collected) + ' ر.س' }
+        ]) + '<div class="table"><div class="table-row"><span>الطالب</span><span>الصف</span><span>المجموعة</span><span>الحالة</span><span>المبلغ</span></div>' +
+            ADMIN.statement.rows.map(function (r) {
+                return '<div class="table-row"><span>' + esc(r.name) + '</span><span>' + esc(r.cls || '—') + '</span><span>' + esc(r.group) + '</span>' +
+                    '<span>' + (r.paid ? 'سدد' : 'لم يسدد') + '</span><span>' + num(r.amount) + ' / ' + num(r.fee) + '</span></div>';
+            }).join('') + '</div>' : ''));
+
     var unpaid = students.filter(function (s) {
         var current = months[0];
         return !(d.payments || []).some(function (pay) { return pay.userId === s.id && pay.month === current; });
@@ -578,6 +594,14 @@ document.addEventListener('click', function (event) {
         }).then(function (data) { adminDone(data, 'تم تسجيل الدفع.'); }).catch(adminFail);
         return;
     }
+    if (act === 'admin-statement') {
+        var month = (document.getElementById('adm-st-month') || {}).value || '';
+        adminApi('/admin/statement?month=' + encodeURIComponent(month)).then(function (data) {
+            ADMIN.statement = data; render();
+        }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-print') { window.print(); return; }
     if (act === 'admin-pay-del') {
         adminApi('/admin/payment/' + encodeURIComponent(value), null, 'DELETE')
             .then(function (data) { adminDone(data, 'تم حذف الدفعة.'); }).catch(adminFail);

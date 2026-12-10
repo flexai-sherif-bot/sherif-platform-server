@@ -36,6 +36,7 @@ node server.js        # http://localhost:3000
 - **الدروس**: إضافة درس (عنوان، صف، وحدة، وصف، فيديو) ويظهر فورًا في صفحة الدروس والامتحانات لكل الصفوف.
 - **الأسئلة**: إضافة سؤال (نص + إجابة صحيحة + اختيارين خاطئين على الأقل + شرح) لأي درس مضاف.
 - **الطلاب**: إنشاء حساب طالب، تغيير كلمة السر، حذف الحساب مع بياناته.
+- **السنتر**: مجموعات (اسم + صف + موعد + اشتراك شهري)، ضم الطلاب للمجموعات، تسجيل حضور كل حصة، تسجيل الاشتراك الشهري، كشف شهري قابل للطباعة، والطالب يشوف مجموعته وحضوره ومدفوعاته من صفحته.
 - **الاقتراحات**: الطلاب يرسلون اقتراحاتهم من `#/suggest`، والمعلم يوافق أو يرفض.
 
 ## استعادة كلمة السر
@@ -68,6 +69,8 @@ node server.js        # http://localhost:3000
 - `GET /api/ui`, `GET /api/content`, `GET /api/page/:id` (عام)
 - `GET|POST /api/suggestions`
 - `GET /api/admin/overview`, `POST /api/admin/nav`, `POST /api/admin/nav/update|move|delete`, `POST /api/admin/lesson`, `POST /api/admin/lesson/delete`, `POST /api/admin/question`, `POST /api/admin/question/delete`, `POST /api/admin/student`, `POST /api/admin/student/password`, `POST /api/admin/student/delete`, `POST /api/admin/suggestion`
+- `GET /api/me/center` (بيانات مجموعة الطالب وحضوره ومدفوعاته)
+- `GET /api/admin/statement?month=YYYY-MM` (كشف الشهر)
 - `GET /api/health`
 
 كل المسارات المحمية تستخدم `Authorization: Bearer <token>`.

@@ -108,9 +108,26 @@ function cloudNav() {
 /* ---------- صفحة الحساب ---------- */
 
 function viewAccount() {
+    if (CLOUD.user && CLOUD.user.role === 'student' && !CLOUD.center) {
+        cloudApi('/me/center').then(function (data) { CLOUD.center = data; render(); }).catch(function () { CLOUD.center = { group: null, payments: [], sessions: [] }; render(); });
+    }
     if (CLOUD.user) {
         var u = CLOUD.user;
-        return group('حسابي', u.name,
+        var centerCard = '';
+        if (u.role === 'student' && CLOUD.center) {
+            var c = CLOUD.center;
+            centerCard = group('السنتر', c.group ? c.group.name : 'غير مسجل في مجموعة',
+                (c.group ? facts([
+                    { label: 'المجموعة', value: c.group.name },
+                    { label: 'الموعد', value: c.group.schedule || 'غير محدد' },
+                    { label: 'الاشتراك الشهري', value: num(c.group.fee) + ' ر.س' },
+                    { label: 'آخر حصة', value: (c.sessions && c.sessions.length) ? (c.sessions[0].present ? 'حاضر ' + c.sessions[0].date : 'غائب ' + c.sessions[0].date) : 'لم تُسجل بعد' }
+                ]) : '<p class="caption">المجموعة تُحدد من الأستاذ. لو لسه ما ضافك، كلّم الأستاذ.</p>') +
+                ((c.payments && c.payments.length) ? rows(c.payments.map(function (pay) {
+                    return { name: 'اشتراك ' + pay.month, detail: pay.note || '', value: num(pay.amount) + ' ر.س' };
+                })) : '<p class="caption">لا توجد مدفوعات مسجلة.</p>'));
+        }
+        return centerCard + group('حسابي', u.name,
             facts([
                 { label: 'نوع الحساب', value: u.role === 'teacher' ? 'معلم' : 'طالب' },
                 { label: 'اسم المستخدم', value: u.username },
