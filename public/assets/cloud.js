@@ -226,9 +226,12 @@ function viewTeacher() {
         : '<p class="caption">لا توجد تسليمات بعد.</p>');
 
     out += group('المحفظة', 'طلبات الشحن', '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-orders">اعرض الطلبات المعلقة</button>' +
-        (CLOUD.orders ? rows(CLOUD.orders.map(function (o) {
-            return { name: o.name + '، ' + o.title, detail: o.reference + '، ' + fmtDay(o.at) + '، ' + o.status, value: o.price };
-        })) : ''));
+        (CLOUD.orders ? (CLOUD.orders.length ? CLOUD.orders.map(function (o) {
+            return '<div class="post"><p>' + esc(o.name) + '، ' + esc(o.title) + '</p>' +
+                '<p class="caption">' + esc(o.reference) + '، ' + esc(fmtDay(o.at)) + '، ' + (o.status === 'paid' ? 'مؤكد' : 'قيد المراجعة') + '، ' + esc(o.price) + '</p>' +
+                (o.status === 'paid' ? '' : '<div class="actions"><button type="button" class="btn btn-sm" data-act="cloud-order-confirm" data-value="' + esc(o.id) + '">أكّد التحويل وأضف الرصيد</button></div>') +
+                '</div>';
+        }).join('') : '<p class="caption">لا توجد طلبات معلقة.</p>') : ''));
 
     out += group('استعادة كلمة السر', 'طلبات الاستعادة', (t.resets && t.resets.length)
         ? '<p class="caption">الطلاب اللي طلبوا تغيير كلمة السر. لو الإيميل متظبط، وصلك الرابط تلقائيًا. لو لأ، ابعت الرابط أو الكود للطالب بنفسك.</p>' +
@@ -399,6 +402,13 @@ document.addEventListener('click', function (event) {
     if (act === 'cloud-teacher-refresh') { CLOUD.teacher = null; CLOUD.orders = null; render(); return; }
     if (act === 'cloud-orders') {
         cloudApi('/wallet/orders').then(function (data) { CLOUD.orders = data.orders; render(); }).catch(function (error) { CLOUD.notice = error.message; render(); });
+        return;
+    }
+    if (act === 'cloud-order-confirm') {
+        cloudApi('/wallet/confirm', { method: 'POST', body: { orderId: value } }).then(function (data) {
+            CLOUD.orders = null; CLOUD.teacher = null; CLOUD.notice = 'تم تأكيد الطلب وإضافة الرصيد.';
+            render();
+        }).catch(function (error) { CLOUD.notice = 'تعذر التأكيد: ' + error.message; render(); });
         return;
     }
     if (act === 'cloud-topup') {

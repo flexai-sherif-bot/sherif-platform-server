@@ -263,6 +263,39 @@ function adminSuggestions() {
         : '<p class="caption">لا توجد اقتراحات بعد. الطلاب يقدرون يرسلون اقتراحاتهم من صفحة «الاقتراحات».</p>');
 }
 
+/* ---------- واجبات الصف ---------- */
+
+function adminHomework() {
+    var lessons = DATA.lessons.map(function (lesson) {
+        return { slug: lesson.slug, title: lesson.title };
+    });
+    var hw = ADMIN.homework || [];
+    var out = group('واجب جديد', 'أنشئ واجبًا بموعد تسليم',
+        '<p class="caption">اختار الدرس وعدد الأسئلة والموعد، والمنصة تولّد كود واجب ولينك تنشره للطلاب. الطالب يفتح اللينك أو يكتب الكود ويحل بنفس الأسئلة، ونتيجته تظهر لك في لوحة المعلم.</p>' +
+        '<label class="field"><span>عنوان الواجب</span><input id="adm-hw-title" type="text" placeholder="مثال: واجب الجملة الاسمية"></label>' +
+        '<label class="field"><span>الصف</span><input id="adm-hw-cls" type="text" placeholder="مثال: خامس أ"></label>' +
+        '<label class="field"><span>الدرس</span><select id="adm-hw-lesson">' + lessons.map(function (lesson) {
+            return '<option value="' + esc(lesson.slug) + '">' + esc(shortTitle(lesson.title)) + '</option>';
+        }).join('') + '</select></label>' +
+        '<label class="field"><span>عدد الأسئلة</span><select id="adm-hw-count"><option value="5">٥</option><option value="10" selected>١٠</option><option value="15">١٥</option></select></label>' +
+        '<label class="field"><span>آخر موعد</span><input id="adm-hw-due" type="date"></label>' +
+        '<label class="field"><span>النوع</span><select id="adm-hw-mode"><option value="test">امتحان بدرجة</option><option value="practice">واجب تدريبي</option></select></label>' +
+        '<div class="actions"><button type="button" class="btn" data-act="admin-hw-add">أنشئ الواجب</button>' +
+        '<button type="button" class="btn btn-2" data-act="admin-hw-refresh">حدّث القائمة</button></div>');
+
+    out += group('واجباتي', num(hw.length) + ' واجب',
+        hw.length ? '<div class="table"><div class="table-row"><span>الواجب</span><span>الصف</span><span>الموعد</span><span>الكود</span><span>إجراء</span></div>' +
+            hw.map(function (item) {
+                var link = location.origin + location.pathname + '#/join/' + item.code;
+                return '<div class="table-row"><span>' + esc(item.title) + '</span><span>' + esc(item.cls || '—') + '</span>' +
+                    '<span>' + esc(item.due || '—') + '</span><span dir="ltr">' + esc(item.code.slice(0, 12)) + '…</span>' +
+                    '<span class="actions"><button type="button" class="btn btn-2 btn-sm" data-act="admin-hw-copy" data-value="' + esc(item.code) + '">انسخ الكود</button>' +
+                    '<button type="button" class="btn btn-3 btn-sm" data-act="admin-hw-copy" data-value="' + esc(link) + '">انسخ اللينك</button></span></div>';
+            }).join('') + '</div>'
+            : '<p class="caption">لا توجد واجبات على السيرفر بعد.</p>');
+    return out;
+}
+
 /* ---------- السنتر: مجموعات، حضور، اشتراكات ---------- */
 
 function adminCenter() {
@@ -385,7 +418,7 @@ function viewAdmin() {
         return group('لوحة التحكم', 'جارٍ التحميل', '<p>يتم تحميل بيانات اللوحة…</p>');
     }
 
-    var tabs = [['sections', 'الأقسام والتبويبات'], ['lessons', 'الدروس'], ['questions', 'الأسئلة'], ['students', 'الطلاب'], ['center', 'السنتر'], ['suggestions', 'الاقتراحات']];
+    var tabs = [['sections', 'الأقسام والتبويبات'], ['lessons', 'الدروس'], ['questions', 'الأسئلة'], ['homework', 'الواجبات'], ['students', 'الطلاب'], ['center', 'السنتر'], ['suggestions', 'الاقتراحات']];
     var out = group('لوحة التحكم', 'تحكم كامل من غير كود',
         '<p class="caption">من هنا تضيف تبويبات ودروسًا وأسئلة وحسابات طلاب، وتوافق على الاقتراحات. كل تعديل يظهر للطلاب فورًا.</p>' +
         '<div class="actions">' + tabs.map(function (tab) {
@@ -394,7 +427,8 @@ function viewAdmin() {
         (ADMIN.notice ? callout('تم', esc(ADMIN.notice)) : '') +
         (ADMIN.error ? callout('تعذر', esc(ADMIN.error), 'bad') : ''));
 
-    if (ADMIN.tab === 'center') out += adminCenter();
+    if (ADMIN.tab === 'homework') out += adminHomework();
+    else if (ADMIN.tab === 'center') out += adminCenter();
     else if (ADMIN.tab === 'lessons') out += adminLessons();
     else if (ADMIN.tab === 'questions') out += adminQuestions();
     else if (ADMIN.tab === 'students') out += adminStudents();
@@ -585,6 +619,31 @@ document.addEventListener('click', function (event) {
     if (act === 'admin-st-pass') {
         adminApi('/admin/student/password', { id: value, password: val('adm-pw-' + value) })
             .then(function (data) { adminDone(null, 'كلمة السر الجديدة للطالب ' + data.username + ': ' + data.password); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-hw-refresh' || (act === 'admin-tab' && value === 'homework')) {
+        adminApi('/assignments').then(function (data) { ADMIN.homework = data.assignments || []; render(); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-hw-add') {
+        var hwTitle = val('adm-hw-title');
+        var hwCls = val('adm-hw-cls');
+        var hwSlug = (document.getElementById('adm-hw-lesson') || {}).value || '';
+        var hwCount = Number((document.getElementById('adm-hw-count') || {}).value || 10);
+        var hwDue = val('adm-hw-due');
+        var hwMode = (document.getElementById('adm-hw-mode') || {}).value || 'test';
+        if (hwTitle.length < 3) { adminFail(new Error('اكتب عنوان الواجب')); return; }
+        var hwCode = encodeCode({ t: 'h', c: hwCls, s: 'lesson', k: hwSlug, n: hwCount, l: 0, d: hwDue, m: hwMode, sd: Date.now() % 100000 });
+        adminApi('/assignments', { title: hwTitle, cls: hwCls, code: hwCode, count: hwCount, due: hwDue }).then(function () {
+            ADMIN.notice = 'تم إنشاء الواجب. الكود واللينك في القائمة.';
+            return adminApi('/assignments');
+        }).then(function (data) { ADMIN.homework = data.assignments || []; ADMIN.error = ''; render(); }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-hw-copy') {
+        if (navigator.clipboard) navigator.clipboard.writeText(value);
+        ADMIN.notice = 'تم النسخ: ' + value.slice(0, 44);
+        render();
         return;
     }
     if (act === 'admin-group-add') {

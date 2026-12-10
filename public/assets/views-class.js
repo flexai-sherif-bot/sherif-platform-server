@@ -157,6 +157,23 @@ function viewClass() {
         })));
     }
 
+    if (typeof CLOUD !== 'undefined' && CLOUD.token && CLOUD.user) {
+        if (!CLOUD.assignments) {
+            cloudApi('/assignments').then(function (data) { CLOUD.assignments = data; render(); }).catch(function () { CLOUD.assignments = { assignments: [], submissions: [] }; render(); });
+        } else {
+            var mineHw = CLOUD.assignments.submissions || [];
+            var hwList = (CLOUD.assignments.assignments || []).filter(function (a) { return a.ownerId !== (CLOUD.user && CLOUD.user.id); });
+            out += group('واجبات الأستاذ', num(hwList.length) + ' واجب',
+                hwList.length ? hwList.map(function (a) {
+                    var doneHw = mineHw.some(function (s) { return s.assignmentId === a.id; });
+                    return '<div class="post"><p>' + esc(a.title) + '</p>' +
+                        '<p class="caption">' + esc(a.cls || 'كل الصفوف') + (a.due ? '، آخر موعد ' + esc(a.due) : '') + '، ' + num(a.count) + ' أسئلة' + (doneHw ? '، سُلّم' : '') + '</p>' +
+                        '<div class="actions"><a class="btn btn-sm" href="#/join/' + esc(a.code) + '">افتح الواجب</a></div></div>';
+                }).join('')
+                : '<p class="caption">لا توجد واجبات من الأستاذ على حسابك الآن.</p>');
+        }
+    }
+
     out += group('الطالب', 'عندي كود واجب',
         '<p>لو الأستاذ أعطاك كودًا، افتح صفحة الانضمام واكتبه.</p>' +
         '<label class="field"><span>كود الواجب</span><input id="join-code" type="text" placeholder="SF1..."></label>' +
