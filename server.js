@@ -413,7 +413,29 @@ async function handleApi(req, res, url) {
         return send(res, 200, { post: post });
     }
 
-    let match = route.match(/^\/posts\/([^/]+)\/reply$/);
+    let match = route.match(/^\/posts\/([^/]+)\/delete$/);
+    if (match && method === 'POST') {
+        const post = st.posts.find(function (p) { return p.id === match[1]; });
+        if (!post) return send(res, 404, { error: 'الرسالة غير موجودة' });
+        if (me.role !== 'teacher' && post.userId !== me.id) return send(res, 403, { error: 'لا يمكنك حذف رسالة غيرك' });
+        st.posts = st.posts.filter(function (p) { return p.id !== post.id; });
+        db.save();
+        return send(res, 200, { ok: true });
+    }
+
+    match = route.match(/^\/posts\/([^/]+)\/reply\/([^/]+)\/delete$/);
+    if (match && method === 'POST') {
+        const post = st.posts.find(function (p) { return p.id === match[1]; });
+        if (!post) return send(res, 404, { error: 'الرسالة غير موجودة' });
+        const reply = post.replies.find(function (r) { return r.id === match[2]; });
+        if (!reply) return send(res, 404, { error: 'الرد غير موجود' });
+        if (me.role !== 'teacher' && reply.userId !== me.id) return send(res, 403, { error: 'لا يمكنك حذف رد غيرك' });
+        post.replies = post.replies.filter(function (r) { return r.id !== reply.id; });
+        db.save();
+        return send(res, 200, { post: post });
+    }
+
+    match = route.match(/^\/posts\/([^/]+)\/reply$/);
     if (match && method === 'POST') {
         const body = await readBody(req);
         const post = st.posts.find(function (p) { return p.id === match[1]; });
@@ -519,6 +541,25 @@ async function handleApi(req, res, url) {
 
     if ((route.indexOf('/admin/') === 0 || route.indexOf('/sections') === 0) && me.role !== 'teacher') {
         return send(res, 403, { error: 'للمعلم فقط' });
+    }
+
+    if (route.indexOf('/teacher/student/') === 0 && method === 'GET') {
+        if (me.role !== 'teacher') return send(res, 403, { error: 'للمعلم فقط' });
+        const id = route.replace('/teacher/student/', '');
+        const account = st.users[id];
+        if (!account || account.role !== 'student') return send(res, 404, { error: 'الطالب غير موجود' });
+        const attempts = st.attempts.filter(function (a) { return a.userId === id; });
+        const totalQ = attempts.reduce(function (s, a) { return s + a.total; }, 0);
+        const totalC = attempts.reduce(function (s, a) { return s + a.correct; }, 0);
+        const mistakes = Object.values(st.mistakes).filter(function (m) { return m.userId === id; })
+            .sort(function (a, b) { return b.wrong - a.wrong; }).slice(0, 40);
+        return send(res, 200, {
+            student: { id: account.id, name: account.name, username: account.username, email: account.email || '', cls: account.cls || '', credits: account.credits || 0, createdAt: account.createdAt },
+            stats: { attempts: attempts.length, questions: totalQ, correct: totalC, accuracy: totalQ ? Math.round((totalC / totalQ) * 100) : 0 },
+            attempts: attempts.slice(-40).reverse(),
+            mistakes: mistakes,
+            submissions: st.submissions.filter(function (s) { return s.userId === id; }).slice(-20).reverse()
+        });
     }
 
     if (route === '/admin/overview' && method === 'GET') {

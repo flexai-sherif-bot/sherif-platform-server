@@ -186,6 +186,36 @@ function adminStudents() {
         '<label class="field"><span>الصف</span><input id="adm-st-cls" type="text" placeholder="مثال: الخامس أ"></label>' +
         '<div class="actions"><button type="button" class="btn" data-act="admin-st-add">أنشئ الحساب</button></div>');
 
+    if (ADMIN.studentId && ADMIN.student) {
+        var st = ADMIN.student;
+        out += group('ملف الطالب', esc(st.student.name),
+            facts([
+                { label: 'اسم المستخدم', value: st.student.username },
+                { label: 'الإيميل', value: st.student.email || 'غير مضاف' },
+                { label: 'الصف', value: st.student.cls || 'غير محدد' },
+                { label: 'الرصيد', value: num(st.student.credits) + ' نقطة' },
+                { label: 'المحاولات', value: num(st.stats.attempts) },
+                { label: 'الأسئلة', value: num(st.stats.questions) },
+                { label: 'الدقة', value: num(st.stats.accuracy) + '٪' }
+            ]) +
+            '<div class="actions">' +
+            '<button type="button" class="btn btn-2 btn-sm" data-act="admin-st-link" data-value="' + esc(st.student.id) + '">رابط استعادة كلمة السر</button>' +
+            '<button type="button" class="btn btn-3 btn-sm" data-act="admin-st-close">إغلاق الملف</button></div>' +
+            (st.attempts.length ? '<div class="table"><div class="table-row"><span>المحاولة</span><span>النوع</span><span>الدرجة</span><span>التاريخ</span></div>' +
+                st.attempts.slice(0, 12).map(function (a) {
+                    return '<div class="table-row"><span>' + esc(a.label) + '</span><span>' + (a.mode === 'practice' ? 'واجب' : 'امتحان') + '</span>' +
+                        '<span>' + num(a.correct) + ' من ' + num(a.total) + '</span><span>' + esc(fmtDay(a.at)) + '</span></div>';
+                }).join('') + '</div>'
+                : '<p class="caption">لا محاولات بعد.</p>') +
+            (st.mistakes.length ? '<p class="caption">أكثر أخطائه:</p><div class="bank">' + st.mistakes.slice(0, 8).map(function (m) {
+                return '<div class="bank-item"><div class="bank-q"><span class="bank-cat">' + esc(m.cat || 'سؤال') + '</span>' +
+                    '<span class="bank-text">' + esc(m.q) + '</span><span class="lvl lvl-3">' + num(m.wrong) + ' خطأ</span></div></div>';
+            }).join('') + '</div>' : '') +
+            (st.submissions.length ? '<p class="caption">تسليمات واجب الصف:</p>' + rows(st.submissions.map(function (s) {
+                return { name: s.title, detail: fmtDay(s.at), value: num(s.correct) + ' من ' + num(s.total) };
+            })) : ''));
+    }
+
     out += group('حسابات الطلاب', num(d.students.length) + ' طالب',
         d.students.length ? '<div class="table">' +
             '<div class="table-row"><span>الطالب</span><span>المستخدم / الإيميل</span><span>الصف</span><span>محاولات</span><span>كلمة سر جديدة</span><span>إجراء</span></div>' +
@@ -195,6 +225,7 @@ function adminStudents() {
                     '<span><input id="adm-pw-' + esc(s.id) + '" type="text" dir="ltr" placeholder="كلمة سر جديدة"></span>' +
                     '<span class="actions">' +
                     '<button type="button" class="btn btn-2 btn-sm" data-act="admin-st-pass" data-value="' + esc(s.id) + '">غيّر</button>' +
+                    '<button type="button" class="btn btn-sm" data-act="admin-st-open" data-value="' + esc(s.id) + '">تفاصيل</button>' +
                     '<button type="button" class="btn btn-3 btn-sm" data-act="admin-st-link" data-value="' + esc(s.id) + '">رابط استعادة</button>' +
                     '<button type="button" class="btn btn-3 btn-sm" data-act="admin-st-del" data-value="' + esc(s.id) + '">حذف</button></span></div>';
             }).join('') + '</div>'
@@ -418,6 +449,14 @@ document.addEventListener('click', function (event) {
             .then(function (data) { adminDone(null, 'كلمة السر الجديدة للطالب ' + data.username + ': ' + data.password); }).catch(adminFail);
         return;
     }
+    if (act === 'admin-st-open') {
+        ADMIN.studentId = value; ADMIN.student = null; render();
+        adminApi('/teacher/student/' + encodeURIComponent(value)).then(function (data) {
+            ADMIN.student = data; render();
+        }).catch(adminFail);
+        return;
+    }
+    if (act === 'admin-st-close') { ADMIN.studentId = ''; ADMIN.student = null; render(); return; }
     if (act === 'admin-st-link') {
         adminApi('/admin/student/reset-link', { id: value }).then(function (data) {
             ADMIN.error = '';

@@ -282,7 +282,13 @@ function viewCloudCommunity() {
                 return '<div class="example" style="margin-top:8px"><p class="caption">' + esc(reply.name) + '</p><p>' + esc(reply.text) + '</p></div>';
             }).join('') +
             '<div class="actions"><label class="field" style="flex:1"><span>رد</span><input id="reply-' + esc(post.id) + '" type="text" placeholder="اكتب ردًا"></label>' +
-            '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-reply" data-value="' + esc(post.id) + '">أرسل الرد</button></div></div>';
+            '<button type="button" class="btn btn-2 btn-sm" data-act="cloud-reply" data-value="' + esc(post.id) + '">أرسل الرد</button>' +
+            (CLOUD.user && (CLOUD.user.role === 'teacher' || post.userId === CLOUD.user.id) ? '<button type="button" class="btn btn-3 btn-sm" data-act="cloud-post-del" data-value="' + esc(post.id) + '">حذف المنشور</button>' : '') +
+            '</div>' +
+            (CLOUD.user && CLOUD.user.role === 'teacher' && (post.replies || []).length ? '<div class="actions">' + post.replies.map(function (reply) {
+                return '<button type="button" class="btn btn-3 btn-sm" data-act="cloud-reply-del" data-value="' + esc(post.id + '|' + reply.id) + '">حذف رد ' + esc(reply.name) + '</button>';
+            }).join('') + '</div>' : '') +
+            '</div>';
     }).join('') : callout('لا مشاركات بعد', 'كن أول من يسأل.');
     return out;
 }
@@ -397,6 +403,17 @@ document.addEventListener('click', function (event) {
         var text = input && input.value ? input.value.trim() : '';
         if (text.length < 3) return;
         cloudApi('/posts', { method: 'POST', body: { text: text } }).then(function () { CLOUD.postsLoaded = false; render(); })
+            .catch(function (error) { CLOUD.notice = error.message; render(); });
+        return;
+    }
+    if (act === 'cloud-post-del') {
+        cloudApi('/posts/' + value + '/delete', { method: 'POST' }).then(function () { CLOUD.postsLoaded = false; render(); })
+            .catch(function (error) { CLOUD.notice = error.message; render(); });
+        return;
+    }
+    if (act === 'cloud-reply-del') {
+        var parts = value.split('|');
+        cloudApi('/posts/' + parts[0] + '/reply/' + parts[1] + '/delete', { method: 'POST' }).then(function () { CLOUD.postsLoaded = false; render(); })
             .catch(function (error) { CLOUD.notice = error.message; render(); });
         return;
     }
