@@ -123,8 +123,8 @@ function viewLecture() {
             { label: 'سهل / متوسط / صعب', value: num(lesson.levels[1]) + ' / ' + num(lesson.levels[2]) + ' / ' + num(lesson.levels[3]) }
         ]) +
         '<div class="actions">' +
-        '<button type="button" class="btn" data-act="lecture-diagnostic" data-slug="' + esc(lesson.slug) + '">ابدأ بالامتحان الافتتاحي (٥ أسئلة)</button>' +
-        '<button type="button" class="btn btn-2" data-act="lecture-homework" data-slug="' + esc(lesson.slug) + '">واجب الدرس (١٠ أسئلة)</button>' +
+        '<button type="button" class="btn" data-act="lecture-diagnostic" data-slug="' + esc(lesson.slug) + '">ابدأ بالامتحان الافتتاحي (' + num(Math.min(5, lesson.questions.length)) + ' أسئلة)</button>' +
+        '<button type="button" class="btn btn-2" data-act="lecture-homework" data-slug="' + esc(lesson.slug) + '">واجب الدرس (' + num(Math.min(10, lesson.questions.length)) + ' أسئلة)</button>' +
         '</div>' +
         '<p class="caption">الامتحان الافتتاحي يقيس مستواك قبل الشرح، والواجب يختم الدرس بعد كل الأفكار.</p>');
 
