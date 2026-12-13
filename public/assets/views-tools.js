@@ -8,6 +8,8 @@ function bankResults() {
         var inGrade = S.grade === 'all' ? true : (S.grade === 'nafs' ? lesson.track === 'nafs' : lesson.grade === S.grade && lesson.track === 'curriculum');
         if (!inGrade) return all;
         lesson.questions.forEach(function (question) {
+            if (S.bankEssay === 1 && !isEssay(question)) return;
+            if (S.bankEssay === 2 && isEssay(question)) return;
             if (S.lvl && question.lvl !== Number(S.lvl)) return;
             if (!term || question.q.indexOf(term) > -1 || question.a.indexOf(term) > -1 || question.c.indexOf(term) > -1 || lesson.title.indexOf(term) > -1) {
                 all.push({ lesson: lesson, question: question });
@@ -20,15 +22,35 @@ function bankResults() {
 function bankItems(results) {
     return results.slice(0, S.bankShown).map(function (row, index) {
         var open = S.bankOpen === index;
+        var essay = isEssay(row.question);
+        var badge = essay
+            ? '<span class="lvl lvl-essay">مقالي · دقيقتان</span>'
+            : '<span class="lvl lvl-' + row.question.lvl + '">' + levelLabel(row.question.lvl) + '</span>';
+        var panel = essay ? essayPanel(row) : '<div class="bank-a"><p class="answer">' + esc(row.question.a) + '</p>' +
+            (row.question.why ? '<p class="caption">' + esc(row.question.why) + '</p>' : '') +
+            '<p class="caption">' + esc(row.lesson.title) + '</p>' +
+            '<button type="button" class="btn btn-3 btn-sm" data-act="bank-sheet" data-slug="' + esc(row.lesson.slug) + '">ورقة عمل من هذا الدرس</button></div>';
         return '<div class="bank-item"><button type="button" class="bank-q" data-act="bank-toggle" data-i="' + index + '">' +
-            '<span class="bank-cat">' + esc(row.question.c) + '</span>' +
-            '<span class="lvl lvl-' + row.question.lvl + '">' + levelLabel(row.question.lvl) + '</span>' +
+            '<span class="bank-cat">' + esc(row.question.c) + '</span>' + badge +
             '<span class="bank-text">' + esc(row.question.q) + '</span></button>' +
-            (open ? '<div class="bank-a"><p class="answer">' + esc(row.question.a) + '</p>' +
-                (row.question.why ? '<p class="caption">' + esc(row.question.why) + '</p>' : '') +
-                '<p class="caption">' + esc(row.lesson.title) + '</p>' +
-                '<button type="button" class="btn btn-3 btn-sm" data-act="bank-sheet" data-slug="' + esc(row.lesson.slug) + '">ورقة عمل من هذا الدرس</button></div>' : '') + '</div>';
+            (open ? panel : '') + '</div>';
     }).join('');
+}
+
+function essayPanel(row) {
+    var sec = Number(row.question.sec) || 120;
+    if (sec < 120) sec = 120;
+    return '<div class="bank-a essay-a">' +
+        '<div class="essay-head"><span class="essay-clock" id="essay-clock">' + num(Math.floor(sec / 60)) + ':' + num('0' + (sec % 60)) + '</span>' +
+        '<button type="button" class="btn btn-sm" data-act="essay-start" data-sec="' + sec + '">ابدأ المؤقت</button>' +
+        '<span class="caption">وقت الإجابة لهذا السؤال دقيقتان على الأقل.</span></div>' +
+        '<textarea class="essay-input" id="essay-input" rows="4" placeholder="اكتب إجابتك هنا أولًا، وبعدها شوف الإجابة النموذجية وقارن بها."></textarea>' +
+        '<div class="actions"><button type="button" class="btn btn-2 btn-sm" data-act="essay-reveal">أظهر الإجابة النموذجية</button>' +
+        '<button type="button" class="btn btn-3 btn-sm" data-act="bank-sheet" data-slug="' + esc(row.lesson.slug) + '">ورقة عمل من هذا الدرس</button></div>' +
+        '<div class="essay-model" id="essay-model" style="display:none">' +
+        '<p class="answer">' + esc(row.question.a) + '</p>' +
+        (row.question.why ? '<p class="caption">' + esc(row.question.why) + '</p>' : '') + '</div>' +
+        '<p class="caption">' + esc(row.lesson.title) + '</p></div>';
 }
 
 function viewBank() {
@@ -41,6 +63,11 @@ function viewBank() {
             { value: 'nafs', label: 'نافس' }
         ], S.grade, 'bank-grade') +
         gradePicker(S.grade === 'all' || S.grade === 'nafs' ? 'g3' : S.grade, 'bank-grade') +
+        chips([
+            { value: '0', label: 'كل الأسئلة' },
+            { value: '1', label: 'المقالية فقط' },
+            { value: '2', label: 'الاختيار من متعدد' }
+        ], String(S.bankEssay || 0), 'bank-essay') +
         chips([
             { value: '0', label: 'كل المستويات' },
             { value: '1', label: 'سهل' },
@@ -67,6 +94,7 @@ function worksheetSet() {
     var questions = [];
     lessons.forEach(function (lesson) {
         lesson.questions.forEach(function (q) {
+            if (isEssay(q)) return;
             if (ws.lvl && q.lvl !== Number(ws.lvl)) return;
             questions.push(withLesson(q, lesson));
         });

@@ -109,8 +109,9 @@ function viewLecture() {
     var lesson = LESSON_MAP[S.params.slug] || DATA.lessons[0];
     var st = lectureState();
     var ideas = lesson.cats.map(function (cat) {
-        return { cat: cat, questions: lesson.questions.filter(function (q) { return q.c === cat; }) };
-    });
+        return { cat: cat, questions: mcqList(lesson.questions.filter(function (q) { return q.c === cat; })) };
+    }).filter(function (idea) { return idea.questions.length; });
+    if (!ideas.length) ideas = [{ cat: lesson.cats[0] || 'الدرس', questions: [] }];
     var idea = ideas[Math.min(st.idea, ideas.length - 1)];
     var video = S.videos[lesson.slug] || '';
     var searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(lesson.videoQuery);

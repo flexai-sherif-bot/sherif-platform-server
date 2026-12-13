@@ -353,3 +353,22 @@ html[data-theme='dark'] .tile, html[data-theme='dark'] .lesson-row, html[data-th
 @media (prefers-reduced-motion: reduce) {
     .hero-figure::before, .hero::before, .scroll-progress span { animation: none !important; }
 }
+
+/* ---------- الأسئلة المقالية ---------- */
+.lvl-essay { background: rgba(124, 58, 237, 0.14); color: var(--violet); }
+.essay-a { display: grid; gap: 10px; }
+.essay-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.essay-clock {
+    font-family: 'Cairo', sans-serif; font-weight: 900; font-size: 22px; letter-spacing: 1px;
+    padding: 4px 16px; border-radius: 999px; background: rgba(29, 78, 216, 0.10); color: var(--blue-2);
+}
+.essay-clock.is-done { background: rgba(217, 33, 47, 0.14); color: var(--red); }
+.essay-input {
+    width: 100%; min-height: 110px; border: 1px solid var(--hairline); border-radius: 14px; padding: 12px;
+    font-family: 'Cairo', sans-serif; font-size: 16px; line-height: 1.9;
+    background: var(--surface); color: var(--ink); resize: vertical;
+}
+.essay-input:focus { outline: 2px solid rgba(29, 78, 216, 0.35); }
+.essay-model { border-radius: 14px; padding: 10px 12px; background: rgba(11, 107, 82, 0.08); }
+html[data-theme='dark'] .essay-clock { color: var(--gold); }
+html[data-theme='dark'] .essay-model { background: rgba(74, 222, 154, 0.10); }

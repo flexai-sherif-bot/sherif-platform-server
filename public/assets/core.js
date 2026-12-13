@@ -21,6 +21,7 @@ var S = {
     query: '',
     bankShown: 20,
     bankOpen: null,
+    bankEssay: 0,
     mode: 'practice',
     scope: 'all',
     unitKey: '',
@@ -248,20 +249,20 @@ function poolFor(scope, opts) {
     var o = opts || {};
     if (scope === 'nafs') {
         var nafs = UNITS.filter(function (unit) { return unit.track === 'nafs'; })[0];
-        return { questions: flatten(nafs.lessons), label: 'أسئلة نافس، ثالث ابتدائي' };
+        return { questions: mcqList(flatten(nafs.lessons)), label: 'أسئلة نافس، ثالث ابتدائي' };
     }
     if (scope === 'unit') {
         var unit = UNITS.filter(function (u) { return u.key === (o.unitKey || S.unitKey); })[0] || UNITS[0];
-        return { questions: flatten(unit.lessons), label: unit.title };
+        return { questions: mcqList(flatten(unit.lessons)), label: unit.title };
     }
     if (scope === 'lesson') {
         var lesson = LESSON_MAP[o.slug || S.pickLesson] || DATA.lessons[0];
-        return { questions: lesson.questions, label: shortTitle(lesson.title) };
+        return { questions: mcqList(lesson.questions), label: shortTitle(lesson.title) };
     }
     if (scope === 'mistakes') {
         return { questions: S.mistakes.map(function (m) { return m.question; }), label: 'أخطائي' };
     }
-    return { questions: flatten(DATA.lessons), label: 'كل المنهج' };
+    return { questions: mcqList(flatten(DATA.lessons)), label: 'كل المنهج' };
 }
 
 function flatten(lessons) {
@@ -280,7 +281,19 @@ function withLesson(q, lesson) {
 }
 
 function lessonPool(lesson) {
-    return lesson.questions.map(function (q) { return withLesson(q, lesson); });
+    return mcqList(lesson.questions).map(function (q) { return withLesson(q, lesson); });
+}
+
+/* الأسئلة المقالية: تُعرض في بنك الأسئلة بمؤقت وإجابة نموذجية، ولا تدخل الامتحانات ذات الاختيارات */
+
+function isEssay(q) { return !!(q && q.type === 'essay'); }
+
+function mcqList(list) {
+    return (list || []).filter(function (q) { return !isEssay(q); });
+}
+
+function essayList(list) {
+    return (list || []).filter(function (q) { return isEssay(q); });
 }
 
 /* ---------- واجهة مشتركة ---------- */
@@ -387,6 +400,7 @@ var ROUTES = {
 };
 
 function render() {
+    if (typeof essayStop === 'function') essayStop();
     var parsed = parseRoute(currentRoute());
     S.route = parsed.route;
     S.params = parsed.params;

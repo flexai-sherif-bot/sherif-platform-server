@@ -101,8 +101,15 @@ function onClick(event) {
     }
     else if (act === 'bank-grade') { S.grade = value; S.bankShown = 20; S.bankOpen = null; render(); }
     else if (act === 'bank-lvl') { S.lvl = Number(value); S.bankShown = 20; S.bankOpen = null; render(); }
+    else if (act === 'bank-essay') { S.bankEssay = Number(value); S.bankShown = 20; S.bankOpen = null; render(); }
+    else if (act === 'essay-start') { essayStart(Number(target.getAttribute('data-sec')) || 120); }
+    else if (act === 'essay-reveal') {
+        var model = document.getElementById('essay-model');
+        if (model) model.style.display = 'block';
+    }
     else if (act === 'bank-toggle') {
         var i = Number(target.getAttribute('data-i'));
+        essayStop();
         S.bankOpen = S.bankOpen === i ? null : i;
         render();
     }
@@ -225,4 +232,40 @@ function onKeyDown(event) {
     var el = event.target;
     if (el.id === 'join-code') { event.preventDefault(); var btn = document.querySelector('[data-act="join-code"]'); if (btn) btn.click(); }
     if (el.id === 'post') { event.preventDefault(); var add = document.querySelector('[data-act="post-add"]'); if (add) add.click(); }
+}
+
+
+/* ---------- مؤقت الأسئلة المقالية ---------- */
+
+var ESSAY_TICK = null;
+
+function essayClock(sec) {
+    var left = Math.max(0, Number(sec) || 0);
+    var m = Math.floor(left / 60);
+    var r = left % 60;
+    return num(m) + ':' + num((r < 10 ? '0' : '') + r);
+}
+
+function essayStop() {
+    if (ESSAY_TICK) { clearInterval(ESSAY_TICK); ESSAY_TICK = null; }
+}
+
+function essayStart(sec) {
+    essayStop();
+    var left = Math.max(120, Number(sec) || 120);
+    var clock = document.getElementById('essay-clock');
+    var startBtn = document.querySelector('[data-act="essay-start"]');
+    if (clock) { clock.classList.remove('is-done'); clock.textContent = essayClock(left); }
+    if (startBtn) startBtn.disabled = true;
+    ESSAY_TICK = setInterval(function () {
+        left -= 1;
+        if (!document.getElementById('essay-clock')) { essayStop(); return; }
+        if (left <= 0) {
+            clock.textContent = 'انتهى الوقت';
+            clock.classList.add('is-done');
+            essayStop();
+            return;
+        }
+        clock.textContent = essayClock(left);
+    }, 1000);
 }
